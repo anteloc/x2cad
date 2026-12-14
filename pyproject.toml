@@ -1,0 +1,17 @@
+[project]
+name = "svg2hpgl"
+version = "0.1.0"
+description = "Convert between SVG and HP-GL/2 plotter graphics"
+readme = "README.md"
+authors = [
+    { name = "anteloc", email = "6914284+anteloc@users.noreply.github.com" }
+]
+requires-python = ">=3.13"
+dependencies = []
+
+[project.scripts]
+svg2hpgl = "svg2hpgl:main"
+
+[build-system]
+requires = ["uv_build>=0.9.3,<0.10.0"]
+build-backend = "uv_build"

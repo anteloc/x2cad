@@ -1,0 +1,69 @@
+# Appendix F: Element Index
+
+*This appendix is informative, not normative.*
+
+The following are the elements in the SVG language:
+
+- ‘[a](linking.md#AElement)’
+- ‘[animate](https://w3c.github.io/svgwg/specs/animations/#AnimateElement)’
+- ‘[animateMotion](https://w3c.github.io/svgwg/specs/animations/#AnimateMotionElement)’
+- ‘[animateTransform](https://w3c.github.io/svgwg/specs/animations/#AnimateTransformElement)’
+- ‘[circle](shapes.md#CircleElement)’
+- ‘[clipPath](https://drafts.csswg.org/css-masking-1/#ClipPathElement)’
+- ‘[defs](struct.md#DefsElement)’
+- ‘[desc](struct.md#DescElement)’
+- ‘[ellipse](shapes.md#EllipseElement)’
+- ‘[feBlend](https://drafts.csswg.org/filter-effects-1/#feBlendElement)’
+- ‘[feColorMatrix](https://drafts.csswg.org/filter-effects-1/#feColorMatrixElement)’
+- ‘[feComponentTransfer](https://drafts.csswg.org/filter-effects-1/#feComponentTransferElement)’
+- ‘[feComposite](https://drafts.csswg.org/filter-effects-1/#feCompositeElement)’
+- ‘[feConvolveMatrix](https://drafts.csswg.org/filter-effects-1/#feConvolveMatrixElement)’
+- ‘[feDiffuseLighting](https://drafts.csswg.org/filter-effects-1/#feDiffuseLightingElement)’
+- ‘[feDisplacementMap](https://drafts.csswg.org/filter-effects-1/#feDisplacementMapElement)’
+- ‘[feDistantLight](https://drafts.csswg.org/filter-effects-1/#feDistantLightElement)’
+- ‘[feDropShadow](https://drafts.csswg.org/filter-effects-1/#feDropShadowElement)’
+- ‘[feFlood](https://drafts.csswg.org/filter-effects-1/#feFloodElement)’
+- ‘[feFuncA](https://drafts.csswg.org/filter-effects-1/#feFuncAElement)’
+- ‘[feFuncB](https://drafts.csswg.org/filter-effects-1/#feFuncBElement)’
+- ‘[feFuncG](https://drafts.csswg.org/filter-effects-1/#feFuncGElement)’
+- ‘[feFuncR](https://drafts.csswg.org/filter-effects-1/#feFuncRElement)’
+- ‘[feGaussianBlur](https://drafts.csswg.org/filter-effects-1/#feGaussianBlurElement)’
+- ‘[feImage](https://drafts.csswg.org/filter-effects-1/#feImageElement)’
+- ‘[feMerge](https://drafts.csswg.org/filter-effects-1/#feMergeElement)’
+- ‘[feMergeNode](https://drafts.csswg.org/filter-effects-1/#feMergeElement)’
+- ‘[feMorphology](https://drafts.csswg.org/filter-effects-1/#feMorphologyElement)’
+- ‘[feOffset](https://drafts.csswg.org/filter-effects-1/#feOffsetElement)’
+- ‘[fePointLight](https://drafts.csswg.org/filter-effects-1/#fePointLightElement)’
+- ‘[feSpecularLighting](https://drafts.csswg.org/filter-effects-1/#feSpecularLightingElement)’
+- ‘[feSpotLight](https://drafts.csswg.org/filter-effects-1/#feSpotLightElement)’
+- ‘[feTile](https://drafts.csswg.org/filter-effects-1/#feTileElement)’
+- ‘[feTurbulence](https://drafts.csswg.org/filter-effects-1/#feTurbulenceElement)’
+- ‘[filter](https://drafts.csswg.org/filter-effects-1/#FilterElement)’
+- ‘[foreignObject](embedded.md#ForeignObjectElement)’
+- ‘[g](struct.md#GElement)’
+- ‘[image](embedded.md#ImageElement)’
+- ‘[line](shapes.md#LineElement)’
+- ‘[linearGradient](pservers.md#LinearGradientElement)’
+- ‘[marker](painting.md#MarkerElement)’
+- ‘[mask](https://drafts.csswg.org/css-masking-1/#MaskElement)’
+- ‘[metadata](struct.md#MetadataElement)’
+- ‘[mpath](https://w3c.github.io/svgwg/specs/animations/#MPathElement)’
+- ‘[path](paths.md#PathElement)’
+- ‘[pattern](pservers.md#PatternElement)’
+- ‘[polygon](shapes.md#PolygonElement)’
+- ‘[polyline](shapes.md#PolylineElement)’
+- ‘[radialGradient](pservers.md#RadialGradientElement)’
+- ‘[rect](shapes.md#RectElement)’
+- ‘[script](interact.md#ScriptElement)’
+- ‘[set](https://w3c.github.io/svgwg/specs/animations/#SetElement)’
+- ‘[stop](pservers.md#StopElement)’
+- ‘[style](styling.md#StyleElement)’
+- ‘[svg](struct.md#SVGElement)’
+- ‘[switch](struct.md#SwitchElement)’
+- ‘[symbol](struct.md#SymbolElement)’
+- ‘[text](text.md#TextElement)’
+- ‘[textPath](text.md#TextPathElement)’
+- ‘[title](struct.md#TitleElement)’
+- ‘[tspan](text.md#TextElement)’
+- ‘[use](struct.md#UseElement)’
+- ‘[view](linking.md#ViewElement)’
