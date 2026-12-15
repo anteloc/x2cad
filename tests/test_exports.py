@@ -53,9 +53,7 @@ def test_vpype_relative_moves_and_parking_position(fixtures):
     assert fitted.get("height") == "130.35mm"
 
 
-def test_unsupported_exports_identify_the_feature(fixtures):
+def test_unsupported_plotter_setup_identifies_the_feature(fixtures):
     exports = fixtures / "exports"
-    with pytest.raises(UnsupportedFeatureError, match="Curved path"):
-        svg_to_hpgl((exports / "cairo-curve.svg").read_text())
     with pytest.raises(UnsupportedFeatureError, match="command PS"):
         hpgl_to_svg((exports / "vpype-hp7475a.hpgl").read_bytes())

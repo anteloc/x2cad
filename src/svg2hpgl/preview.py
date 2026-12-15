@@ -7,7 +7,9 @@ from dataclasses import asdict
 from importlib.metadata import version
 from io import BytesIO
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
+from .curves import chord_count, three_point_kind
 from .errors import ConversionError, PreviewError
 from .geometry import MITER_LIMIT, PEN_WIDTH_MM, Frame
 from .hpgl import commands
@@ -64,9 +66,32 @@ def _cairosvg():
             os.environ.pop(search_path, None)
 
 
+def _rounded_rectangles(root: ET.Element):
+    # CairoSVG 2.9.1 draws two asymmetric corners. Use SVG's equivalent arc path.
+    for rect in root.iterfind(".//{*}rect"):
+        rx, ry = float(rect.get("rx", "0")), float(rect.get("ry", "0"))
+        if not rx or not ry:
+            continue
+        x, y = float(rect.get("x", "0")), float(rect.get("y", "0"))
+        right, bottom = x + float(rect.get("width")), y + float(rect.get("height"))
+        arc = f"A{rx} {ry} 0 0 1"
+        rect.tag = rect.tag.removesuffix("rect") + "path"
+        for key in ("x", "y", "width", "height", "rx", "ry"):
+            rect.attrib.pop(key, None)
+        rect.set(
+            "d",
+            (
+                f"M{x + rx} {y} H{right - rx} {arc} {right} {y + ry} "
+                f"V{bottom - ry} {arc} {right - rx} {bottom} "
+                f"H{x + rx} {arc} {x} {bottom - ry} V{y + ry} {arc} {x + rx} {y} Z"
+            ),
+        )
+
+
 def _svg_image(svg: str, frame: Frame | None, dpi: int):
     Image, _, _ = _image_modules()
     prepared, source_frame = prepare_svg(svg)
+    _rounded_rectangles(prepared)
     size = _pixel_size(source_frame, dpi)
     if frame is not None:
         size = _pixel_size(frame, dpi)
@@ -76,7 +101,7 @@ def _svg_image(svg: str, frame: Frame | None, dpi: int):
     try:
         # CSS layout stays at 96 ppi. Target DPI changes raster scale, not CSS units.
         data = cairosvg.svg2png(
-            bytestring=prepared.encode(),
+            bytestring=ET.tostring(prepared, encoding="utf-8"),
             dpi=96,
             output_width=max(1, source_frame.width * dpi / 25.4),
             output_height=max(1, source_frame.height * dpi / 25.4),
@@ -102,6 +127,7 @@ def _hpgl_player(hpgl: bytes):
         from ezdxf.addons.hpgl2.interpreter import Interpreter
         from ezdxf.addons.hpgl2.plotter import Plotter
         from ezdxf.addons.hpgl2.tokenizer import Command
+        from ezdxf.math import Vec2
     except ImportError as exc:
         raise PreviewError("Install preview dependencies: pip install 'svg2hpgl[preview]'") from exc
 
@@ -118,18 +144,53 @@ def _hpgl_player(hpgl: bytes):
                 if not self.points or self.points[-1] != point:
                     self.points.append(point)
 
+        def draw_paths(self, properties, paths, filled):
+            # ezdxf independently subdivides native cubic Béziers in plotter units.
+            for path in paths:
+                self.draw_polyline(properties, (Vec2(p) for p in path.flattening(0.1, segments=16)))
+
         def finish_stroke(self, plotter):
             if self.points:
+                if self.points[-1].isclose(self.points[0], rel_tol=0, abs_tol=1e-8):
+                    self.points[-1] = self.points[0]
                 super().draw_polyline(plotter.properties, self.points)
                 self.points.clear()
+
+    class ProfilePlotter(Plotter):
+        # ezdxf rounds chord counts down for some angles and can divide by zero
+        # on short arcs. The supplied chord angle is a maximum.
+        def plot_abs_circle(self, radius, chord_angle):
+            super().plot_abs_circle(radius, 360 / chord_count(360, chord_angle))
+
+        def plot_abs_arc(self, center, sweep_angle, chord_angle):
+            radius = self.user_location - center
+            n = chord_count(sweep_angle, chord_angle)
+            self.plot_abs_polyline(
+                [center + radius.rotate_deg(sweep_angle * i / n) for i in range(1, n + 1)]
+            )
+
+        def plot_abs_arc_three_points(self, inter, end, chord_angle):
+            kind = three_point_kind(self.user_location, inter, end)
+            if kind == "line":
+                self.plot_abs_polyline([end])
+            elif kind == "circle":
+                self.plot_abs_arc((self.user_location + inter) / 2, 360, chord_angle)
+            else:
+                super().plot_abs_arc_three_points(inter, end, chord_angle)
+            self.move_to_abs(end)
 
     class ProfileInterpreter(Interpreter):
         # ezdxf 1.4 ignores IN, DF, empty SP and isolated PD dots.
         def cmd_in(self, args):
             recorder.finish_stroke(self.plotter)
             pen = self.plotter.properties.pen_index
-            self.plotter = Plotter(recorder)
+            self.plotter = ProfilePlotter(recorder)
             self.plotter.set_current_pen(pen)
+
+        def cmd_ci(self, args):
+            recorder.finish_stroke(self.plotter)
+            super().cmd_ci(args)
+            recorder.finish_stroke(self.plotter)
 
         def cmd_df(self, args):
             self.plotter.set_absolute_mode()
@@ -149,7 +210,7 @@ def _hpgl_player(hpgl: bytes):
             super().cmd_pd(args)
 
     recorder = StrokeRecorder()
-    plotter = Plotter(recorder)
+    plotter = ProfilePlotter(recorder)
     plotter.set_current_pen(0)
     interpreter = ProfileInterpreter(plotter)
     # Pass validated tokens directly. ezdxf's tokenizer misses sign separators.

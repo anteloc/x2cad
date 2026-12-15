@@ -4,12 +4,14 @@ import math
 import re
 from dataclasses import dataclass
 
+from .curves import TOLERANCE_MM, bezier_points, circular_arc, three_point_arc
 from .errors import ConversionError, UnsupportedFeatureError
-from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing
+from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing, Point
 
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
 _COMMAND = re.compile(r"[a-zA-Z]{2}")
-_SUPPORTED = {"IN", "DF", "SP", "PA", "PR", "PU", "PD"}
+_ARC_PARAMETERS = {"CI": 1, "AA": 3, "AR": 3, "AT": 4, "RT": 4}
+_SUPPORTED = {"IN", "DF", "SP", "PA", "PR", "PU", "PD", "BZ", "BR", *_ARC_PARAMETERS}
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,18 @@ def commands(data: bytes) -> list[Command]:
             raise UnsupportedFeatureError(f"Only SP0 and SP1 are supported (byte {start})")
         if name in {"PA", "PR", "PU", "PD"} and len(values) % 2:
             raise ConversionError(f"Unpaired coordinate in {name} at byte {start}")
+        if name in _ARC_PARAMETERS:
+            required = _ARC_PARAMETERS[name]
+            if len(values) == required:
+                values.append(5.0)
+            if len(values) != required + 1 or not 0.5 <= values[-1] <= 180:
+                raise ConversionError(f"Invalid {name} parameters or chord angle at byte {start}")
+            if name in {"AA", "AR"} and not -32768 <= values[2] <= 32767:
+                raise ConversionError(f"Invalid {name} sweep angle at byte {start}")
+        if name in {"BZ", "BR"} and (
+            not values or len(values) % 6 or any(not -(2**23) <= v <= 2**23 - 1 for v in values)
+        ):
+            raise ConversionError(f"Invalid {name} Bézier controls at byte {start}")
         result.append(Command(name, tuple(values), start))
     return result
 
@@ -86,6 +100,19 @@ def read_hpgl(data: bytes) -> Drawing:
             strokes.append(tuple((x / UNITS_PER_MM, y / UNITS_PER_MM) for x, y in active))
             active.clear()
 
+    def move(target: Point):
+        nonlocal position
+        if any(not math.isfinite(v) or abs(v) > MAX_COORDINATE for v in target):
+            raise ConversionError(f"Coordinate overflow at byte {command.offset}")
+        if down and selected:
+            if not active:
+                active.append(position)
+            active.append(target)
+        position = target
+
+    def resolve(x, y, relative):
+        return (position[0] + x, position[1] + y) if relative else (x, y)
+
     for command in commands(data):
         name, values = command.name, command.values
         if name == "IN":
@@ -96,6 +123,35 @@ def read_hpgl(data: bytes) -> Drawing:
         elif name == "SP":
             finish()
             selected = bool(values and values[0] == 1)
+        elif name == "CI":
+            finish()
+            radius, chord = values
+            if selected:
+                center = position
+                position = (center[0] + radius, center[1])
+                previous_down, down = down, True
+                for point in circular_arc(position, center, 360, chord):
+                    move(point)
+                finish()
+                position, down = center, previous_down
+        elif name in {"AA", "AR"}:
+            x, y, sweep, chord = values
+            center = resolve(x, y, name == "AR")
+            for point in circular_arc(position, center, sweep, chord):
+                move(point)
+        elif name in {"AT", "RT"}:
+            x, y, u, v, chord = values
+            via = resolve(x, y, name == "RT")
+            end = resolve(u, v, name == "RT")
+            for point in three_point_arc(position, via, end, chord):
+                move(point)
+        elif name in {"BZ", "BR"}:
+            for i in range(0, len(values), 6):
+                controls = [
+                    resolve(values[j], values[j + 1], name == "BR") for j in range(i, i + 6, 2)
+                ]
+                for point in bezier_points([position, *controls], TOLERANCE_MM * UNITS_PER_MM):
+                    move(point)
         else:
             if name in {"PA", "PR"}:
                 absolute = name == "PA"
@@ -107,14 +163,7 @@ def read_hpgl(data: bytes) -> Drawing:
                 if selected and not active:
                     active.append(position)
             for x, y in zip(values[::2], values[1::2]):
-                target = (x, y) if absolute else (position[0] + x, position[1] + y)
-                if any(abs(v) > MAX_COORDINATE for v in target):
-                    raise ConversionError(f"Coordinate overflow at byte {command.offset}")
-                if down and selected:
-                    if not active:
-                        active.append(position)
-                    active.append(target)
-                position = target
+                move(resolve(x, y, not absolute))
     finish()
     return Drawing(strokes).require_ink()
 

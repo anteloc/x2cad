@@ -4,14 +4,15 @@ Convert simple monochrome line drawings between SVG and raw HP-GL/2, preserving
 physical size. Optional PNG previews let you inspect either format and compare
 the drawing before and after conversion.
 
-The prototype supports unfilled black strokes and seven HPGL input commands.
-See the [feature matrix and measured results](docs/feasibility.md) and
+The prototype supports unfilled black strokes, including circular arcs,
+ellipses and Bézier curves. See the [feature matrix and measured results](docs/feasibility.md) and
 [tested exports from Cairo, Chiplotle3 and vpype](docs/interoperability.md).
 
-![A 60 × 40 mm drawing rendered from the original SVG and the converted HPGL](artifacts/forward/side-by-side.png)
+![A 90 × 60 mm camera rendered from the original SVG and converted HPGL](artifacts/curves/forward.png)
 
-Inspect the [overlay](artifacts/forward/overlay.png), [pixel differences](artifacts/forward/difference.png)
-or [reverse conversion](artifacts/reverse/side-by-side.png).
+Inspect the [native HPGL camera converted to SVG](artifacts/curves/reverse.png)
+or the [straight-line example](artifacts/forward/side-by-side.png) with its
+[overlay](artifacts/forward/overlay.png) and [pixel differences](artifacts/forward/difference.png).
 
 ## Install
 
@@ -36,17 +37,21 @@ SVG inputs need explicit absolute `width` and `height`. Supported units are `px`
 `mm`, `cm`, `in`, `pt`, `pc`, and `q`. Unitless lengths use SVG user units. CSS
 pixels are 1/96 inch. HPGL uses 40 plotter units/mm.
 
-Use visible black strokes and `fill="none"`. Lines, polylines, polygons,
-non-rounded rectangles, straight-line paths, groups, and affine transforms are
-supported. Curves, fills, text, dashed strokes, references, clipping, and external
-stylesheets fail with a diagnostic instead of silently losing content.
+Use visible black strokes and `fill="none"`. SVG supports lines, polylines,
+polygons, rectangles with or without rounded corners, circles, ellipses and
+paths including `A`, `C`, `S`, `Q`, `T` and their relative forms. Groups and
+affine transforms are supported. Fills, text, dashed strokes, references,
+clipping and external stylesheets fail with a diagnostic.
 
-The HPGL input profile is `IN`, `DF`, `SP0`/`SP1`, `PA`, `PR`, `PU`, and `PD`.
+HPGL input accepts `IN`, `DF`, `SP0`/`SP1`, `PA`, `PR`, `PU`, `PD`, circles (`CI`),
+center and three-point arcs (`AA`, `AR`, `AT`, `RT`) and cubic Béziers (`BZ`, `BR`).
 `DF` restores absolute plotting and keeps the selected pen, its position and
 its up/down state. Device-specific commands such as `PS` are unsupported.
-Output uses absolute integer coordinates. The maximum rounding error is half a
-plotter unit (0.0125 mm) per coordinate axis. Drawing order and pen-up gaps are
-preserved.
+Both writers approximate curves with connected straight segments. SVG curves
+and HPGL Béziers use a 0.02 mm tolerance after transforms. HPGL output rounds
+vertices to integer coordinates, adding at most 0.0125 mm per axis. Incoming
+HPGL circles and arcs follow their specified chord angle (5° by default).
+See [curve accuracy and examples](docs/curves.md) for the combined error bound.
 
 Without a page size, HPGL-to-SVG fits the drawing at its original physical scale
 with half a pen width of padding. Supply `--page-size-mm` to retain page offsets

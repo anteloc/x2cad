@@ -122,6 +122,9 @@ def test_miters_longer_than_five_pen_widths_are_beveled():
         ("vpype-peaks.hpgl", (297, 210), 127),
         ("cairo-boat.svg", (80, 50), 254),
         ("chiplotle-boat.hgl", (80, 50), 254),
+        ("cairo-curve.svg", (80, 50), 254),
+        ("camera.svg", (90, 60), 254),
+        ("camera.hgl", (90, 60), 254),
     ],
 )
 def test_export_comparisons_preserve_ink_in_both_directions(
@@ -129,7 +132,10 @@ def test_export_comparisons_preserve_ink_in_both_directions(
 ):
     from PIL import ImageChops, ImageFilter
 
-    source = fixtures / "exports" / filename
+    folder = (
+        fixtures.parents[1] / "examples" if filename.startswith("camera.") else fixtures / "exports"
+    )
+    source = folder / filename
     if source.suffix == ".svg":
         target = tmp_path / "plot.hgl"
         target.write_bytes(svg_to_hpgl(source.read_text()))
@@ -234,3 +240,70 @@ def test_narrow_plot_has_room_for_both_labels(tmp_path):
     assert report["pixel_size"] == [4, 104]
     with Image.open(tmp_path / "side-by-side.png") as image:
         assert image.width >= 240
+
+
+def test_circle_preview_preserves_center_and_has_no_spokes():
+    data = b"SP1;PU40,200;PD200,200;CI120,90;PR0,-40;PU;"
+    image = Image.open(BytesIO(render_hpgl(data, page_size_mm=(10, 10), dpi=254)))
+    for location in [(65, 35), (65, 65), (35, 35), (35, 65), (30, 50), (50, 55)]:
+        assert max(image.getpixel(location)) < 128
+    for location in [(65, 50), (50, 65), (50, 35)]:
+        assert image.getpixel(location) == (255, 255, 255)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        b"AA200,200,180,80",
+        b"AR-120,0,180,80",
+        b"AT200,320,80,200,80",
+        b"RT-120,120,-240,0,80",
+    ],
+)
+def test_hpgl_arc_preview_uses_maximum_chord_angle(command):
+    hpgl = b"SP1;PU320,200;PD;" + command + b";PU;"
+    image = Image.open(BytesIO(render_hpgl(hpgl, page_size_mm=(10, 10), dpi=254)))
+    # 180 degrees requires three chords if each may span at most 80 degrees.
+    assert max(image.getpixel((50, 24))) < 128
+    assert image.getpixel((50, 20)) == (255, 255, 255)
+
+
+def test_preview_handles_tiny_arc_and_three_point_degeneracies():
+    data = b"SP1;PU320,200;PD;AA200,200,1;PU40,40;PD;AT80,40,120,40;PU200,40;PD;RT80,0,0,0;"
+    image = Image.open(BytesIO(render_hpgl(data, page_size_mm=(10, 10), dpi=254)))
+    assert max(image.getpixel((20, 90))) < 128
+    assert max(image.getpixel((60, 80))) < 128
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        b"BZ40,240,200,240,200,80,200,-80,360,-80,360,80",
+        b"BR0,160,160,160,160,0,0,-160,160,-160,160,0",
+    ],
+)
+def test_hpgl_bezier_preview_independent_of_converter(command, monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Preview reused conversion geometry")
+
+    monkeypatch.setattr("svg2hpgl.hpgl.bezier_points", forbidden)
+    data = b"SP1;PU40,80;PD;" + command + b";PU;"
+    image = Image.open(BytesIO(render_hpgl(data, dpi=254)))
+    assert image.size == (84, 64)
+    assert max(image.getpixel((22, 2))) < 128
+    assert max(image.getpixel((62, 62))) < 128
+    assert image.getpixel((22, 32)) == (255, 255, 255)
+
+
+def test_rounded_rect_preview_four_corners_share_the_same_radius():
+    source = svg_document('<rect x="2" y="1" width="16" height="8" rx="4"/>')
+    image = Image.open(BytesIO(render_svg(source, dpi=1016)))
+    # Each corner crosses the diagonal at 4 / sqrt(2) mm from its center.
+    for cx, cy, dx, dy in [
+        (240, 200, -1, -1),
+        (560, 200, 1, -1),
+        (240, 200, -1, 1),
+        (560, 200, 1, 1),
+    ]:
+        ink = [i for i in range(90, 135) if image.getpixel((cx + dx * i, cy + dy * i))[0] < 128]
+        assert (min(ink) + max(ink)) / 2 == pytest.approx(113.14, abs=1)

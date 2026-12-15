@@ -142,15 +142,15 @@ def test_deselection_pen_gaps_and_initialization():
 @pytest.mark.parametrize(
     "body",
     [
-        '<circle r="2"/>',
+        '<circle r="2" fill="black"/>',
         "<text>hello</text>",
         '<image href="x.png"/>',
         '<rect width="2" height="2" fill="black"/>',
         '<line x2="5" stroke="red"/>',
         '<line x2="5" stroke-dasharray="1 2"/>',
         '<line x2="5" filter="url(#f)"/>',
-        '<path d="M0 0 C1 1 2 2 3 3"/>',
-        '<rect width="3" height="3" rx="1"/>',
+        '<path d="M0 0 C1 1 2 2 3 3" stroke="blue"/>',
+        '<rect width="3" height="3" rx="1" fill="black"/>',
         '<style>line { display:none }</style><line x2="5"/>',
     ],
 )
@@ -177,7 +177,7 @@ def test_malformed_svg_fails(body):
 
 
 @pytest.mark.parametrize(
-    "data", [b"IN;SP1;CI40;", b"IN;SC0,100,0,100;", b"LBhello\x03", b"\x1b%0BPA0,0;"]
+    "data", [b"IN;SP1;WG40,0,90;", b"IN;SC0,100,0,100;", b"LBhello\x03", b"\x1b%0BPA0,0;"]
 )
 def test_unsupported_hpgl_fails(data):
     with pytest.raises(UnsupportedFeatureError):

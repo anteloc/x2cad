@@ -2,9 +2,9 @@
 
 ## Verdict
 
-**Feasible for the documented monochrome straight-line subset.** The prototype
+**Feasible for the documented monochrome drawing subset.** The prototype
 converts in both directions through a Python API and CLI, preserves physical
-coordinates within plotter quantization, and produces paired raster previews.
+scale, approximates [curves with bounded error](curves.md) and produces paired raster previews.
 
 SVG painting and HPGL device state have different semantics. Raw HPGL may omit
 the page size. Lossless conversion of arbitrary documents remains out of scope.
@@ -19,11 +19,11 @@ path, basic-shape, initialization, and pen-movement references.
 
 | Area | Implemented | Explicitly deferred |
 | --- | --- | --- |
-| SVG geometry | `line`, `polyline`, `polygon`, non-rounded `rect`, `path` with `M/L/H/V/Z` and relative forms | Circles, ellipses, curved paths, rounded corners |
+| SVG geometry | `line`, `polyline`, `polygon`, `rect`, rounded corners, `circle`, `ellipse`, `path` with `M/L/H/V/Z/A/C/S/Q/T` and relative forms | Exact curve primitives in the output |
 | Coordinates | Absolute lengths, physical dimensions, root `viewBox`, aspect-ratio meet/none, affine/group transforms | Percentage lengths, nested viewports, slice/clipping |
 | Painting | Black solid strokes, unfilled geometry, presentation attributes and inline declarations, inherited paint/visibility | Other colors, fills, partial transparency, dashes, markers, masks, filters |
 | Structure | Root SVG, groups, empty `defs`, descriptive metadata, legacy `baseProfile` | `use`, populated `defs`, symbols, stylesheets, text, raster images, scripts |
-| HPGL | `IN`, `DF`, `SP0`/`SP1`, `PA`, `PR`, `PU`, `PD` with case-insensitive commands, optional semicolons, sign separators and real input coordinates | Device setup such as `PS`, scaling/windowing, curves, fills, labels, encoded polylines, other pens, PCL wrappers |
+| HPGL | `IN`, `DF`, `SP0`/`SP1`, `PA`, `PR`, `PU`, `PD`, `CI`, `AA`, `AR`, `AT`, `RT`, `BZ`, `BR` with case-insensitive commands, optional semicolons, sign separators and real input coordinates | Device setup such as `PS`, scaling/windowing, fills, labels, encoded polylines, other pens, PCL wrappers |
 | Output | Deterministic absolute integer HPGL and SVG with 0.35 mm black strokes, a miter limit of 5 and closed loops | Original XML hierarchy, command spelling, stroke appearance, unspecified margins |
 | Previews | Independent geometry interpretation, PNG, shared physical frame, overlays and differences | Hardware-specific clipping, paper transport, actual pen mechanics |
 
@@ -34,7 +34,7 @@ plotting. Pen 0 is transparent.
 
 ## Measured results
 
-On Apple Silicon macOS with CPython 3.13.9, all 68 core tests and 30 preview
+On Apple Silicon macOS with CPython 3.13.9, all 106 core tests and 43 preview
 tests passed, including independent renders with GNU hp2xx 3.4.4. The built
 wheel also worked outside the checkout in two clean environments, one with
 the preview extra and one with only the core dependencies.
@@ -69,7 +69,8 @@ combination. No physical plotter was tested.
 | CairoSVG 2.9.1 | This macOS installation needed help locating native Cairo. | Check Homebrew's default Apple Silicon library directory automatically. Keep CSS layout at 96 ppi and scale raster output separately. |
 | GNU hp2xx 3.4.4 | The generated HPGL rendered at the expected physical scale. PBM includes pen padding and byte-aligned rows. Long filenames triggered a failure on macOS. | Run in true-size mode with short filenames in a temporary directory for the independent reference test. |
 
-The HPGL converter and renderer share a tokenizer and interpret pen movement
+The HPGL converter and renderer share a tokenizer, chord counts and
+three-point degeneracy checks. They interpret pen movement and evaluate curves
 separately. The SVG converter and renderer share feature validation, then
 svgelements and CairoSVG interpret geometry separately. A shared validation
 bug could affect both paths. Hand-derived geometry expectations and hp2xx
@@ -91,8 +92,8 @@ uv run --extra preview svg2hpgl compare examples/line-art.hgl examples/roundtrip
 
 Tests verify geometry independently in each direction before testing round trips.
 Hypothesis generates relative/absolute movement sequences, quantization cases,
-and repeated round trips. The declared coordinate error bound is 0.0125 mm per
-axis. Property tests allow for floating-point rounding.
+and repeated round trips. The coordinate rounding bound is 0.0125 mm per
+axis. The [curve tests](curves.md) separately measure approximation error.
 
 The visual suite calibrates known physical lengths and orientation, checks DPI
 and CSS pixels, and confirms that mirroring, translation, scale changes, omitted
@@ -103,13 +104,11 @@ may change antialiasing without changing geometric correctness.
 ## Effort and roadmap
 
 The most time-consuming surprises were permissive library behavior and
-physical framing. The [first interoperability stage](interoperability.md) is
-complete. The next increment is curve support, starting with the unsupported
-[Cairo cubic](../tests/fixtures/exports/cairo-curve.svg).
+physical framing. The [first interoperability stage](interoperability.md) and
+[curve stage](curves.md) are complete. SVG references and styling come next.
 
 | Next increment | Expected relative effort | Evidence needed before expansion |
 | --- | --- | --- |
-| Circles, arcs, and Béziers | Medium | Library flattening with a physical error bound, transformed extrema, curve direction, independent raster comparisons |
 | SVG references and wider styling | Medium–large | Correct inheritance and cascade, local `use` instances, visibility and nested transforms |
 | HPGL scaling and windowing | Medium–large | Stateful `IP/SC/IW/RO` fixtures, clipping boundaries and page semantics checked against another interpreter |
 | Multiple pens and stroke widths | Medium | Explicit mapping and width units, separate geometry and appearance checks |

@@ -8,9 +8,10 @@ from xml.etree import ElementTree as ET
 import tinycss2
 from defusedxml import ElementTree as SafeET
 from defusedxml.common import DefusedXmlException
-from svgelements import SVG, Close, Line, Move, Path, Shape
+from svgelements import SVG, Arc, Close, CubicBezier, Move, Path, QuadraticBezier, Shape
 from tinycss2.color3 import parse_color
 
+from .curves import bezier_points, svg_arc_points
 from .errors import ConversionError, UnsupportedFeatureError
 from .geometry import MITER_LIMIT, PEN_WIDTH_MM, Drawing, Frame, number
 
@@ -49,9 +50,26 @@ _GEOMETRY = {
     "polyline": {"points"},
     "polygon": {"points"},
     "rect": {"x", "y", "width", "height", "rx", "ry"},
+    "circle": {"cx", "cy", "r"},
+    "ellipse": {"cx", "cy", "rx", "ry"},
     "path": {"d"},
 }
-_LENGTH_ATTRS = {"x", "y", "width", "height", "x1", "x2", "y1", "y2", "rx", "ry", "stroke-width"}
+_LENGTH_ATTRS = {
+    "x",
+    "y",
+    "width",
+    "height",
+    "x1",
+    "x2",
+    "y1",
+    "y2",
+    "cx",
+    "cy",
+    "r",
+    "rx",
+    "ry",
+    "stroke-width",
+}
 
 
 def length_mm(text: str) -> float:
@@ -98,10 +116,8 @@ def _validate_transform(value: str) -> None:
 
 def _validate_path(data: str, label: str) -> None:
     remainder = re.sub(_NUMBER, "", data)
-    if re.search(r"[CcSsQqTtAa]", remainder):
-        raise UnsupportedFeatureError(f"Curved path on {label}")
     if (
-        remainder.strip("MmLlHhVvZz ,\t\r\n")
+        remainder.strip("MmLlHhVvZzCcSsQqTtAa ,\t\r\n")
         or (data and data[0] not in "Mm")
         or re.search(r"[a-zA-Z,]\s*,|,\s*(?:[a-zA-Z]|$)", data)
     ):
@@ -109,11 +125,11 @@ def _validate_path(data: str, label: str) -> None:
     # CairoSVG can render the valid prefix of a broken path without reporting it.
     try:
         Path(data)
-    except (ValueError, TypeError, IndexError) as exc:
+    except (ValueError, TypeError, IndexError, ArithmeticError) as exc:
         raise ConversionError(f"Invalid path data on {label}") from exc
 
 
-def prepare_svg(text: str) -> tuple[str, Frame]:
+def prepare_svg(text: str) -> tuple[ET.Element, Frame]:
     if re.search(r"<\?xml-stylesheet\b", text):
         raise UnsupportedFeatureError("External XML stylesheets are unsupported")
     try:
@@ -177,16 +193,29 @@ def prepare_svg(text: str) -> tuple[str, Frame]:
             if "slice" in element.attrib["preserveAspectRatio"]:
                 raise UnsupportedFeatureError("preserveAspectRatio slice requires clipping support")
         for key in _LENGTH_ATTRS & element.attrib.keys():
+            if key in {"rx", "ry"} and element.get(key) == "auto":
+                del element.attrib[key]
+                continue
             value = length_mm(element.attrib[key]) * 96 / 25.4
-            if key in {"width", "height", "rx", "ry", "stroke-width"} and value < 0:
+            if key in {"width", "height", "r", "rx", "ry", "stroke-width"} and value < 0:
                 raise ConversionError(f"Negative {key} on {label}")
             element.set(key, number(value))
-        if tag == "rect":
-            # Missing sides disable a rectangle. svgelements can inherit the root size.
-            if any(float(element.get(k, 0)) == 0 for k in ("width", "height")):
+        if tag == "circle" and not float(element.get("r", "0")):
+            return False
+        if tag in {"rect", "ellipse"}:
+            rx = float(element.get("rx", element.get("ry", "0")))
+            ry = float(element.get("ry", element.get("rx", "0")))
+            if tag == "rect":
+                width, height = float(element.get("width", "0")), float(element.get("height", "0"))
+                if not width or not height:
+                    return False
+                rx, ry = min(rx, width / 2), min(ry, height / 2)
+                if not rx or not ry:
+                    rx = ry = 0
+            elif not rx or not ry:
                 return False
-            if any(float(element.get(k, 0)) != 0 for k in ("rx", "ry")):
-                raise UnsupportedFeatureError(f"Rounded rectangle on {label}")
+            element.set("rx", number(rx))
+            element.set("ry", number(ry))
         if tag in {"polygon", "polyline"}:
             coordinates = _numbers(element.get("points", ""))
             if len(coordinates) % 2:
@@ -226,7 +255,7 @@ def prepare_svg(text: str) -> tuple[str, Frame]:
         node.tag.removeprefix(f"{{{SVG_NS}}}") not in {"svg", "g"} for node in root.iter()
     ):
         raise ConversionError("Input contains no drawable geometry")
-    return ET.tostring(root, encoding="unicode"), frame
+    return root, frame
 
 
 def read_svg(text: str) -> Drawing:
@@ -238,27 +267,46 @@ def read_svg(text: str) -> Drawing:
             strokes.append(tuple(points))
 
     try:
-        document = SVG.parse(StringIO(prepared), ppi=96, reify=False, on_error="raise")
+        document = SVG.parse(
+            StringIO(ET.tostring(prepared, encoding="unicode")),
+            ppi=96,
+            reify=False,
+            on_error="raise",
+        )
         for element in document.elements():
             if not isinstance(element, Shape):
                 continue
             active = []
             cap = element.values.get("stroke-linecap", "butt")
-            # segments() applies pending matrices, including rotations of rectangles.
-            for segment in element.segments():
+
+            def physical(point, matrix=element.transform):
+                x, y = matrix.point_in_matrix_space(point)
+                result = (x * 25.4 / 96, frame.height - y * 25.4 / 96)
+                if not all(math.isfinite(v) for v in result):
+                    raise ConversionError("Non-finite transformed SVG coordinate")
+                return result
+
+            for segment in element.segments(transformed=False):
                 if isinstance(segment, Move):
                     finish(active, cap)
-                    active = []
-                elif not isinstance(segment, (Line, Close)):
-                    raise UnsupportedFeatureError("Only straight-line SVG paths are supported")
-                if segment.end is not None:
-                    x, y = segment.end
-                    point = (x * 25.4 / 96, frame.height - y * 25.4 / 96)
-                    if not all(math.isfinite(v) for v in point):
-                        raise ConversionError("Non-finite transformed SVG coordinate")
-                    active.append(point)
+                    active = [physical(segment.end)]
+                elif isinstance(segment, (CubicBezier, QuadraticBezier)):
+                    active.extend(bezier_points([physical(p) for p in segment]))
+                elif isinstance(segment, Arc):
+                    active.extend(svg_arc_points(segment, physical))
+                elif segment.end is not None:
+                    end = physical(segment.end)
+                    # Basic shapes can include a redundant implicit close after the last arc.
+                    if (
+                        isinstance(segment, Close)
+                        and not isinstance(element, Path)
+                        and math.dist(active[-1], end) < 1e-10
+                    ):
+                        active[-1] = end
+                    else:
+                        active.append(end)
             finish(active, cap)
-    except (ValueError, TypeError, IndexError, ZeroDivisionError) as exc:
+    except (ValueError, TypeError, IndexError, ArithmeticError) as exc:
         if isinstance(exc, ConversionError):
             raise
         raise ConversionError(f"Invalid SVG geometry: {exc}") from exc

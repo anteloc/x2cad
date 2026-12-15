@@ -2,8 +2,8 @@
 
 **Both drawings preserve their plotted coordinates across formats.** The
 [six input files](../tests/fixtures/exports/) are unedited exports of original
-drawings. Four use the supported line geometry. Two exercise features the
-converter must reject explicitly. These results apply to the export settings
+drawings. Four use straight lines and one uses a cubic Bézier. One exercises
+unsupported plotter setup. These results apply to the export settings
 below. They do not establish device compatibility.
 
 ## What worked
@@ -11,6 +11,7 @@ below. They do not establish device compatibility.
 | Input | Export features | Before and after |
 | --- | --- | --- |
 | [Cairo SVG](../tests/fixtures/exports/cairo-boat.svg) | 80 × 50 mm, translated path with nine subpaths and percentage RGB black | [SVG → HPGL](../artifacts/exports/cairo.png) |
+| [Cairo curved path](../tests/fixtures/exports/cairo-curve.svg) | 80 × 50 mm, translated cubic Bézier with [measured approximation error](curves.md) | [SVG → HPGL](../artifacts/curves/cairo.png) |
 | [Chiplotle3 HPGL](../tests/fixtures/exports/chiplotle-boat.hgl) | Same boat, separate pen-down and absolute move commands with repeated starting points | [HPGL → SVG](../artifacts/exports/chiplotle.png) |
 | [vpype SVG](../tests/fixtures/exports/vpype-peaks.svg) | Landscape A4, dimensions in cm, pixel viewBox, layer metadata, empty definitions and ten strokes | [SVG → HPGL](../artifacts/exports/vpype-svg.png) |
 | [vpype HPGL](../tests/fixtures/exports/vpype-peaks.hpgl) | Same peaks, DXY profile, `DF`, relative pen moves and a final absolute parking move | [HPGL → SVG](../artifacts/exports/vpype-hpgl.png) |
@@ -52,7 +53,6 @@ extra ink only within the maximum miter reach at those locations.
 
 | Input | Reason |
 | --- | --- |
-| [Cairo curved path](../tests/fixtures/exports/cairo-curve.svg) | A cubic Bézier needs a physical approximation error bound. This is the first fixture for the next stage. |
 | [vpype HP 7475A plot](../tests/fixtures/exports/vpype-hp7475a.hpgl) | The profile emits `PS4` and uses different offsets and unit spacing. Removing the command would lose the page assumptions. Use the tested DXY export for a generic 40-unit/mm coordinate grid. |
 
 ## Reproduce the checks
@@ -63,7 +63,7 @@ Run the following from the repository root after following the
 Ordinary tests read the saved fixtures and need no exporter packages.
 
 ```sh
-uv run --extra preview pytest tests/test_exports.py tests/test_reference.py tests/test_preview.py --basetemp=artifacts/pytest
+uv run --extra preview pytest tests/test_exports.py tests/test_curves.py tests/test_reference.py tests/test_preview.py --basetemp=artifacts/pytest
 ```
 
 The preview cases write comparisons to the individual test directories under
