@@ -18,6 +18,7 @@ from .geometry import MITER_LIMIT, UNITS_PER_MM, Drawing, Fill, Frame, Pen, Trac
 from .hpgl import commands
 from .io import atomic_write
 from .labels import LABEL_COMMANDS, Labels
+from .linetypes import LINE_COMMANDS, LineTypes
 from .pens import PEN_COMMANDS, Pens
 from .polygons import POLYGON_COMMANDS, Polygons
 from .svg import prepare_svg
@@ -156,6 +157,7 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
         def __init__(self):
             self.points = []
             self.items = []
+            self.lines = LineTypes()
 
         def set_bounds(self, bounds):
             self.clipper = None
@@ -201,7 +203,7 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
                     self.points[-1] = self.points[0]
                 pen = Pen(tuple(properties.pen_color), properties.pen_width, properties.pen_index)
                 points = tuple((p.x / UNITS_PER_MM, p.y / UNITS_PER_MM) for p in self.points)
-                self.items.append(Trace(points, pen))
+                self.items.extend(self.lines.apply([Trace(points, pen)], self.page))
                 self.points.clear()
 
     class ProfilePlotter(Plotter):
@@ -211,6 +213,7 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
             self.pens = Pens()
             self.polygons = Polygons()
             self.ink = None
+            backend.page = self.page
             backend.set_bounds(self.page.bounds)
 
         def prepare_pen(self):
@@ -240,7 +243,8 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
             )
             self.move_to_abs(Vec2(self.page.user(location)))
             self.is_pen_down = down
-            self.backend.items.extend(items)
+            with self.backend.lines.fresh():
+                self.backend.items.extend(self.backend.lines.apply(items, self.page))
 
         def plot_abs_polyline(self, points):
             if not self.polygons.active:
@@ -312,8 +316,9 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
 
         def cmd_ci(self, args):
             recorder.finish_stroke(self.plotter.properties)
-            super().cmd_ci(args)
-            recorder.finish_stroke(self.plotter.properties)
+            with recorder.lines.fresh():
+                super().cmd_ci(args)
+                recorder.finish_stroke(self.plotter.properties)
 
         def cmd_df(self, args):
             self.plotter.polygons = Polygons()
@@ -340,6 +345,11 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
         if command.name in {"CO", "DT"}:
             continue  # Comments do not draw, and the tokenizer applied DT.
         labels.observe(command.name, command.values)
+        if command.name in LINE_COMMANDS or command.name in {"SP", "PW"}:
+            recorder.finish_stroke(interpreter.plotter.properties)  # A new pattern from here on.
+        recorder.lines.observe(command.name, command.values)
+        if command.name in LINE_COMMANDS:
+            continue
         if command.name in LABEL_COMMANDS:
             plotter = interpreter.plotter
             if command.name in {"LB", "CP"}:

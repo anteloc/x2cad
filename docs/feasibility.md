@@ -29,6 +29,7 @@ scaling, windowing, painting, polygon and text references.
 | HPGL labels | ASCII `LB`, `DT`, `SI`, `SR`, `DI`, `DR`, `LO`, `CP`, `ES` and `SL` with fixed-cell Roboto outlines | Device fonts, alternative encodings, vertical text paths |
 | Areas | `PM`, `FP`, `EP`, `EA`, `ER`, `RA`, `RR`, `EW`, `WG`, `FT1`–`FT4`, solid SVG fills and optional hatch output | Raster patterns, shading and custom anchors |
 | Pens | `SP`, `NP`, `PC`, `PW`, `WU`, RGB and metric or relative widths | Physical pen replacement and device-specific palettes |
+| Line types | `LT` fixed types 1–8 with residue, adaptive types −1 to −8, dots (`LT0`), user patterns (`UL`), relative or metric pattern lengths, dashed outlines and hatch lines | `LT99` restore, line ends and joins (`LA`) |
 | HPGL coordinates | `IP`, `IR`, all three `SC` types, `IW` centerline clipping, `RO` quarter turns and explicit page bounds | Device hard margins, PCL picture-frame setup, clipping the full pen footprint |
 | Output | Deterministic absolute integer HPGL and SVG with physical pen widths, a miter limit of 5 and closed loops | Original XML hierarchy, command spelling, stroke appearance, unspecified margins |
 | Previews | Independent geometry interpretation, PNG, shared physical frame, overlays and differences | Hardware-specific clipping, paper transport, actual pen mechanics |

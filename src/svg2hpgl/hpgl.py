@@ -15,6 +15,7 @@ from .curves import TOLERANCE_MM, bezier_points, circular_arc, three_point_arc, 
 from .errors import ConversionError, UnsupportedFeatureError
 from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing, Fill, Frame, Point, Trace, check_point
 from .labels import LABEL_COMMANDS, Labels, terminator, validate_label
+from .linetypes import LINE_COMMANDS, LineTypes, validate_line
 from .pens import PEN_COMMANDS, Pens, PenWriter, validate_pen
 from .polygons import POLYGON_COMMANDS, Polygons, hatch, validate_polygon
 
@@ -26,6 +27,7 @@ _SUPPORTED = {
     "CO",
     "DT",
     *LABEL_COMMANDS,
+    *LINE_COMMANDS,
     "IN",
     "DF",
     *PEN_COMMANDS,
@@ -130,6 +132,8 @@ def commands(data: bytes) -> list[Command]:
             validate_pen(name, values, start)
         if name in LABEL_COMMANDS:
             validate_label(name, values)
+        if name in LINE_COMMANDS:
+            validate_line(name, values, start)
         if name in {"PA", "PR", "PU", "PD"} and len(values) % 2:
             raise ConversionError(f"Unpaired coordinate in {name} at byte {start}")
         if name in _ARC_PARAMETERS:
@@ -165,12 +169,13 @@ def interpret(data: bytes, page: Frame | None = None) -> Drawing:
     position = (0.0, 0.0)
     absolute, down = True, False
     pens = Pens()
+    lines = LineTypes()
     active_pen = None
 
     def finish():
         if active:
             points = tuple((x / UNITS_PER_MM, y / UNITS_PER_MM) for x, y in active)
-            strokes.append(Trace(points, active_pen))
+            strokes.extend(lines.apply([Trace(points, active_pen)], coordinates))
             active.clear()
 
     def begin(start):
@@ -209,6 +214,9 @@ def interpret(data: bytes, page: Frame | None = None) -> Drawing:
         if name in {"CO", "DT"}:
             continue  # Comments do not draw, and the tokenizer applied DT.
         labels.observe(name, values)
+        if name in LINE_COMMANDS or name in {"SP", "PW"}:
+            finish()  # The pattern changes from the next line on.
+        lines.observe(name, values)
         if name in {"IN", "DF"}:
             polygons = Polygons()
         if name == "IN":
@@ -232,11 +240,14 @@ def interpret(data: bytes, page: Frame | None = None) -> Drawing:
             position, down, items = polygons.command(
                 name, values, position, down, coordinates, pens.current(coordinates)
             )
-            strokes.extend(items)
+            with lines.fresh():
+                strokes.extend(lines.apply(items, coordinates))
         elif name in PEN_COMMANDS:
             if name == "SP":
                 finish()
             pens.configure(name, values)
+        elif name in LINE_COMMANDS:
+            pass  # LineTypes observed it above.
         elif name == "CI":
             finish()
             radius, chord = values
@@ -250,11 +261,12 @@ def interpret(data: bytes, page: Frame | None = None) -> Drawing:
                 if polygons.active:
                     polygons.move(position, False)
                 previous_down, down = down, True
-                for point in circular_arc(start, center, 360, chord):
-                    move(coordinates.physical(point))
+                with lines.fresh():
+                    for point in circular_arc(start, center, 360, chord):
+                        move(coordinates.physical(point))
+                    finish()
                 if polygons.active:
                     polygons.close(position, True)
-                finish()
                 position, down = previous, previous_down
         elif name in {"AA", "AR"}:
             x, y, sweep, chord = values

@@ -59,6 +59,14 @@ for i in range(12):
         (105 + 11 * math.cos(a), 64 + 11 * math.sin(a)),
     )
 
+plot.comment("Red kite on a dashed string, a spline through its points")
+plot.pen(2)
+plot.polygon([(74, 68), (78, 62), (74, 55), (70, 62)])
+plot.pen(8, color="dimgray", width=0.25)
+plot.line_type("hidden")
+plot.spline([(74, 55), (71, 46), (74, 36), (69, 25), (67, 16)])
+plot.line_type()
+
 plot.comment("Two birds made of arcs")
 plot.pen(1)
 bird(20, 70)

@@ -59,7 +59,8 @@ paint and visibility. See the [compass example](examples/compass.svg) and
 symbol viewports, SVG clipping paths and external references remain unsupported.
 
 HPGL input accepts `IN`, `DF`, `SP`, `PA`, `PR`, `PU`, `PD`, comments (`CO`), circles (`CI`),
-center and three-point arcs (`AA`, `AR`, `AT`, `RT`) and cubic Béziers (`BZ`, `BR`).
+center and three-point arcs (`AA`, `AR`, `AT`, `RT`), cubic Béziers (`BZ`, `BR`) and
+dashed line types (`LT`, `UL`).
 The [scaling and windowing guide](docs/scaling.md) covers scaling points
 (`IP`, `IR`), user units (`SC`), clipping (`IW`) and page rotation (`RO`).
 `DF` restores absolute plotting, turns off scaling and clears the window.
@@ -141,7 +142,9 @@ A drawing script builds a `Plot` in millimeters, with the origin at the bottom
 left and Y up. Each call emits native HP-GL/2, so the output reads like assembly
 for the script. For example, `plot.circle((50, 30), 10)` becomes `PU2000,1200;CI400;`.
 `plot.comment("Red hatched roof")` writes `CO "Red hatched roof";` on its own line
-to label the section that follows.
+to label the section that follows. `plot.line_type("center")` switches later lines
+to ISO 128-2 dash patterns with native `LT`, and `plot.spline(points)` draws a smooth
+curve through points as native Béziers.
 
 ```python
 from svg2hpgl import Plot

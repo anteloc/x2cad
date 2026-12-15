@@ -57,12 +57,15 @@ plot = Plot(width, height)   # page size in mm; pen 1 (black, 0.35 mm) is select
 | `plot.arc(center, r, start, sweep)` | Arc from angle `start` through `sweep` degrees (negative is clockwise) | `AA` |
 | `plot.wedge(center, r, start, sweep, fill=False, outline=True)` | Pie slice | `WG` `EW` |
 | `plot.bezier(start, c1, c2, end, ...)` | Cubic Bézier curves. Add three more points per extra curve. | `BZ` |
+| `plot.spline([p1, p2, ...], closed=False, fill=False, outline=True)` | Smooth curve through every point, one native Bézier per span (centripetal Catmull-Rom, so no overshoot or loops). Repeat a point to make a sharp corner there. Only a closed spline can be filled. | `BZ`, with `PM` `FP` `EP` when closed |
 | `plot.text(at, "TEXT", size=3.5, anchor="bottom-left", angle=0)` | Printable ASCII label. `size` is the character height in mm. Each character advances 0.7 × size. | `SI` `LO` `DI` `LB` |
 | `plot.fill_style("solid" \| "hatch" \| "crosshatch", spacing=1, angle=0)` | Fill style for later `fill=True` shapes. Hatching uses parallel pen lines `spacing` mm apart. | `FT` |
+| `plot.line_type("solid" \| "hidden" \| "center" \| "phantom" \| "dotted", scale=1)` | Line type for later lines, outlines and hatch lines (not text), in ISO 128-2 proportions of the drawing pen's width: hidden 12 dash, 3 gap; center 24, 3, ½ dot, 3; phantom 24, 3, ½, 3, ½, 3; dotted ½, 3. `scale` lengthens the pattern. Every shape starts on a whole dash. | `UL` once, then `LT` per shape |
 
 - `anchor` is the point of the text placed at `at`: `bottom-left`, `left`, `top-left`, `bottom`, `center`, `top`, `bottom-right`, `right` or `top-right`.
 - A filled shape is painted in the current pen's color. Pass `outline=False` to drop its edge.
 - Later shapes are drawn over earlier ones. Nothing is hidden: a plotter draws every line and fill.
+- Use the line types as drafting standards do: `hidden` for edges behind other parts, `center` for axes and centers of circles, `phantom` for adjacent parts and alternative positions. Draw them with a thin pen, and call `plot.line_type()` to return to solid lines.
 - `plot.hpgl()` returns the validated program as bytes, and `plot.summary()` returns the summary text. Use them in Python code or tests.
 
 ## Example

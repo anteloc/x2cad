@@ -10,6 +10,7 @@ An unofficial illustration, not a manufacturer drawing.
 """
 
 import math
+from functools import partial
 from itertools import pairwise
 
 from svg2hpgl import Plot
@@ -145,29 +146,11 @@ def fill_style(kind, **options):
         _fill[0] = key
 
 
-def dashes(points, pattern=(1.5, 0.8)):
-    """Open polyline (sheet mm) drawn with a dash pattern: drawn, blank, drawn, ... lengths."""
-    k, left, run = 0, pattern[0], [points[0]]
-    for a, b in pairwise(points):
-        length, pos = math.dist(a, b), 0.0
-        while length - pos > left:
-            pos += left
-            p = (a[0] + (b[0] - a[0]) * pos / length, a[1] + (b[1] - a[1]) * pos / length)
-            if k % 2 == 0:
-                plot.line(*run, p)
-            run = [p]
-            k += 1
-            left = pattern[k % len(pattern)]
-        left -= length - pos
-        if k % 2 == 0:
-            run.append(b)
-    if k % 2 == 0 and len(run) > 1:
-        plot.line(*run)
-
-
 def center_line(a, b):
     plot.pen(THIN)
-    dashes([a, b], (5, 0.8, 0.8, 0.8))
+    plot.line_type("center")
+    plot.line(a, b)
+    plot.line_type()
 
 
 def arrowhead(tip, toward, length=2.0, half=0.5):
@@ -220,13 +203,14 @@ def balloon(number, at, target, r=2.3):
     plot.circle(target, 0.35, fill=True, outline=False)
 
 
-def glass(points):
-    """Glazing: light hatch in the glass pen, then the frame."""
+def glass(points, smooth=False):
+    """Glazing: light hatch in the glass pen, then the frame. Smooth glass curves through points."""
+    draw = partial(plot.spline, closed=True) if smooth else plot.polygon
     fill_style("hatch", spacing=0.9, angle=60)
     plot.pen(GLASS)
-    plot.polygon(points, fill=True, outline=False)
+    draw(points, fill=True, outline=False)
     plot.pen(PART)
-    plot.polygon(points)
+    draw(points)
 
 
 def wheel(view, center):
@@ -366,7 +350,7 @@ plot.pen(BODY)
 s.outline(plot, side_body)
 
 plot.comment("Left elevation: side glazing, doors, lamps, bumpers", id="le-details")
-glass(SIDE.pts(spline(SIDE_DLO)))
+glass(SIDE.pts(SIDE_DLO), smooth=True)
 plot.pen(PART)
 poly(SIDE, [(2340, 935), (2330, 1272)], closed=False)
 poly(
@@ -517,36 +501,34 @@ plot.comment(
     "Plan: front lid, glazing, roof, engine lid with grille, lamps, mirror", id="pl-details"
 )
 plot.pen(THIN)
-poly(
-    PLAN,
-    spline(
+plot.spline(
+    PLAN.pts(
         mirror([(110, 0), (125, 250), (230, 420), (600, 520), (1150, 555), (1240, 540), (1260, 0)])
     ),
+    closed=True,
 )
 for side in (1, -1):
     plot.polygon(PLAN.pts(ellipse_pts((250, side * 610), 28, 85, angle=side * 12)))
 glass(
     PLAN.pts(
-        spline(
-            mirror(
-                [
-                    (1300, 0),
-                    (1310, 360),
-                    (1345, 640),
-                    (1345, 640),
-                    (1850, 565),
-                    (1850, 565),
-                    (1835, 300),
-                    (1828, 0),
-                ]
-            )
+        mirror(
+            [
+                (1300, 0),
+                (1310, 360),
+                (1345, 640),
+                (1345, 640),
+                (1850, 565),
+                (1850, 565),
+                (1835, 300),
+                (1828, 0),
+            ]
         )
-    )
+    ),
+    smooth=True,
 )
 plot.pen(PART)
-poly(
-    PLAN,
-    spline(
+plot.spline(
+    PLAN.pts(
         mirror(
             [
                 (1828, 0),
@@ -561,30 +543,29 @@ poly(
             ]
         )
     ),
+    closed=True,
 )
 glass(
     PLAN.pts(
-        spline(
-            mirror(
-                [
-                    (2690, 0),
-                    (2680, 280),
-                    (2660, 545),
-                    (2660, 545),
-                    (2980, 510),
-                    (3260, 455),
-                    (3260, 455),
-                    (3290, 220),
-                    (3300, 0),
-                ]
-            )
+        mirror(
+            [
+                (2690, 0),
+                (2680, 280),
+                (2660, 545),
+                (2660, 545),
+                (2980, 510),
+                (3260, 455),
+                (3260, 455),
+                (3290, 220),
+                (3300, 0),
+            ]
         )
-    )
+    ),
+    smooth=True,
 )
 plot.pen(THIN)
-poly(
-    PLAN,
-    spline(
+plot.spline(
+    PLAN.pts(
         mirror(
             [
                 (3350, 0),
@@ -599,6 +580,7 @@ poly(
             ]
         )
     ),
+    closed=True,
 )
 for y in range(-210, 211, 30):
     poly(PLAN, [(3700, y), (3940, y)], closed=False)
@@ -817,7 +799,9 @@ THROW, ROD, PIN = 35.2, 127.8, 34.0  # Crank radius, rod length, piston pin to c
 plot.pen(PART)
 s.outline(plot, s.capsule(ENGINE(0, -THROW), ENGINE(0, THROW), ENGINE.len(42)))
 plot.pen(THIN)
-dashes(ENGINE.pts(ellipse_pts((0, 0), THROW, THROW, n=48)) + [ENGINE(THROW, 0)], (1.2, 0.8))
+plot.line_type("hidden")
+plot.circle(ENGINE(0, 0), ENGINE.len(THROW))
+plot.line_type()
 for sign in (1, -1):
     pin = (0, sign * THROW)
     small = (sign * math.sqrt(ROD**2 - THROW**2), 0)
@@ -918,8 +902,10 @@ center_line(ENGINE(0, -150), ENGINE(0, 200))
 vdim(ENGINE(0, -42)[1], ENGINE(0, 42)[1], ENGINE(-145, 0)[0], "BORE 84", size=1.6)
 tdc, bdc = THROW + ROD + PIN, ROD + PIN - THROW
 plot.pen(GREY)
+plot.line_type("hidden")
 for u in (bdc, tdc):
-    dashes([ENGINE(u, -42), ENGINE(u, 42)], (1.0, 0.6))
+    plot.line(ENGINE(u, -42), ENGINE(u, 42))
+plot.line_type()
 hdim(
     ENGINE(bdc, 0)[0],
     ENGINE(tdc, 0)[0],

@@ -9,7 +9,7 @@ import math
 from tinycss2.color3 import parse_color
 
 from .errors import ConversionError
-from .geometry import UNITS_PER_MM, page_size
+from .geometry import PEN_WIDTH_MM, UNITS_PER_MM, page_size
 from .hpgl import _pairs, commands, read_hpgl
 from .sections import check_id, implicit_id
 
@@ -26,6 +26,13 @@ ANCHORS = {
     "top-right": 9,
 }
 FILL_TYPES = {"solid": 1, "hatch": 3, "crosshatch": 4}
+# ISO 128-2 line types: (UL index, pen-down and pen-up lengths in line widths).
+LINE_TYPES = {
+    "hidden": (2, (12, 3)),  # Type 02, dashed: hidden outlines and edges.
+    "center": (4, (24, 3, 0.5, 3)),  # Type 04, long dash dot: center and symmetry lines.
+    "phantom": (6, (24, 3, 0.5, 3, 0.5, 3)),  # Type 05: adjacent parts, alternative positions.
+    "dotted": (1, (0.5, 3)),  # Type 07.
+}
 CHARACTER_WIDTH = 0.7  # Character advance as a fraction of the text size.
 
 
@@ -35,14 +42,18 @@ def _decimal(value: float) -> str:
     return "0" if text == "-0" else text
 
 
-def _xy(points, minimum: int, method: str) -> list[str]:
+def _floats(points, minimum: int, method: str) -> list[tuple[float, float]]:
     try:
         stroke = [(float(x), float(y)) for x, y in points]
     except (TypeError, ValueError):
         raise ConversionError(f"{method} points must be (x, y) pairs in millimeters") from None
     if len(stroke) < minimum:
         raise ConversionError(f"{method} needs at least {minimum} points")
-    return list(_pairs(stroke))
+    return stroke
+
+
+def _xy(points, minimum: int, method: str) -> list[str]:
+    return list(_pairs(_floats(points, minimum, method)))
 
 
 def _positive(value: float, name: str) -> float:
@@ -76,6 +87,16 @@ def _rgb(color) -> tuple[int, int, int]:
     return rgb
 
 
+def _tangent(a, b, c, sign=1):
+    """Centripetal Catmull-Rom derivative at b, between neighbors a and c, per unit knot."""
+    da, dc = math.dist(a, b) ** 0.5, math.dist(b, c) ** 0.5
+    if not da:  # An end or a repeated point: aim at the neighbor.
+        return tuple(sign * (z - y) / dc for y, z in zip(b, c))
+    return tuple(
+        sign * ((y - x) / da - (z - x) / (da + dc) + (z - y) / dc) for x, y, z in zip(a, b, c)
+    )
+
+
 class Plot:
     """A page of width × height mm. Pen 1 (black, 0.35 mm) is selected."""
 
@@ -84,6 +105,10 @@ class Plot:
         self._body: list[str] = []
         self._max_pen = 1
         self._ids: set[str] = set()
+        self._pen = 1
+        self._widths: dict[int, float] = {}
+        self._dash = None  # (UL index, pattern length in line widths, scale) when not solid.
+        self._patterns: set[int] = set()
 
     def comment(self, text: str, *, id: str | None = None) -> None:
         """Start a section: a CO comment on its own line names the commands that follow.
@@ -109,10 +134,12 @@ class Plot:
         if not isinstance(number, int) or isinstance(number, bool) or not 1 <= number <= 255:
             raise ConversionError("Pen number must be an integer from 1 to 255")
         self._max_pen = max(self._max_pen, number)
+        self._pen = number
         if color is not None:
             self._body.append(f"PC{number},{','.join(map(str, _rgb(color)))};")
         if width is not None:
-            self._body.append(f"PW{_decimal(_positive(width, 'width'))},{number};")
+            self._widths[number] = _positive(width, "width")
+            self._body.append(f"PW{_decimal(width)},{number};")
         self._body.append(f"SP{number};")
 
     def fill_style(self, kind: str = "solid", *, spacing: float = 1, angle: float = 0) -> None:
@@ -126,10 +153,37 @@ class Plot:
                 f"FT{FILL_TYPES[kind]},{_units(spacing, 'spacing')},{_decimal(angle)};"
             )
 
+    def line_type(self, kind: str = "solid", *, scale: float = 1) -> None:
+        """Draw later lines, outlines and hatch lines solid or in an ISO 128-2 pattern.
+
+        Pattern lengths are proportional to the width of the pen that draws, times `scale`.
+        """
+        if kind == "solid":
+            if self._dash:
+                self._body.append("LT;")
+            self._dash = None
+            return
+        if kind not in LINE_TYPES:
+            raise ConversionError(f"line type must be solid, {', '.join(LINE_TYPES)}")
+        index, pattern = LINE_TYPES[kind]
+        if index not in self._patterns:
+            percent = ",".join(_decimal(100 * v / sum(pattern)) for v in pattern)
+            self._body.append(f"UL{index},{percent};")
+            self._patterns.add(index)
+        self._dash = (index, sum(pattern), _positive(scale, "scale"))
+
+    def _restart(self) -> str:
+        # Restart the pattern for each shape, so that it begins with a whole dash.
+        if not self._dash:
+            return ""
+        index, length, scale = self._dash
+        width = self._widths.get(self._pen, PEN_WIDTH_MM)
+        return f"LT{index},{_decimal(length * width * scale)},1;"
+
     def line(self, *points) -> None:
         """Draw an open polyline through two or more points."""
         start, *rest = _xy(points, 2, "line")
-        self._body.append(f"PU{start};PD{','.join(rest)};PU;")
+        self._body.append(f"{self._restart()}PU{start};PD{','.join(rest)};PU;")
 
     def polygon(self, points, *, fill: bool = False, outline: bool = True) -> None:
         """Draw a closed shape through three or more points."""
@@ -159,7 +213,7 @@ class Plot:
         a = math.radians(start)
         r = _positive(radius, "radius")
         (begin,) = _xy([(x + r * math.cos(a), y + r * math.sin(a))], 1, "arc")
-        self._body.append(f"PU{begin};PD;AA{middle},{_sweep(sweep)};PU;")
+        self._body.append(f"{self._restart()}PU{begin};PD;AA{middle},{_sweep(sweep)};PU;")
 
     def wedge(
         self,
@@ -181,7 +235,38 @@ class Plot:
         first, *rest = _xy([start, *controls], 4, "bezier")
         if len(rest) % 3:
             raise ConversionError("bezier needs controls in threes: control 1, control 2, end")
-        self._body.append(f"PU{first};PD;BZ{','.join(rest)};PU;")
+        self._body.append(f"{self._restart()}PU{first};PD;BZ{','.join(rest)};PU;")
+
+    def spline(self, points, *, closed=False, fill=False, outline=True) -> None:
+        """Draw a smooth curve through the points as native Béziers. Repeat a point for a corner.
+
+        The curve is a centripetal Catmull-Rom spline, which neither overshoots nor loops where
+        points are unevenly spaced. Each span between two points is one exact cubic Bézier.
+        """
+        p = _floats(points, 2, "spline")
+        if fill and not closed:
+            raise ConversionError("Only a closed spline can be filled")
+        n = len(p)
+        controls = []
+        for i in range(n if closed else n - 1):
+            p0, p1, p2, p3 = (
+                p[(i + j) % n] if closed else p[min(max(i + j, 0), n - 1)] for j in (-1, 0, 1, 2)
+            )
+            if p1 != p2:
+                d2 = math.dist(p1, p2) ** 0.5  # Knot spacing of the span.
+                c1 = tuple(b + d2 / 3 * m for b, m in zip(p1, _tangent(p0, p1, p2)))
+                c2 = tuple(c - d2 / 3 * m for c, m in zip(p2, _tangent(p3, p2, p1, -1)))
+                controls += [c1, c2, p2]
+        if not controls:
+            raise ConversionError("spline needs at least two distinct points")
+        start, *rest = _xy([p[0], *controls], 1, "spline")
+        curve = f"PU{start};PD;BZ{','.join(rest)};"
+        if closed:
+            self._area(f"{curve.replace('PD;', 'PM0;PD;', 1)}PM2;", "FP;", "EP;", fill, outline)
+        elif not outline:
+            raise ConversionError("Draw the shape with fill=True, outline=True or both")
+        else:
+            self._body.append(f"{self._restart()}{curve}PU;")
 
     def text(
         self, at, string: str, *, size: float = 3.5, anchor: str = "bottom-left", angle: float = 0
@@ -204,7 +289,10 @@ class Plot:
         if not fill and not outline:
             raise ConversionError("Draw the shape with fill=True, outline=True or both")
         self._body.append(
-            setup + (fill_command if fill else "") + (outline_command if outline else "")
+            self._restart()
+            + setup
+            + (fill_command if fill else "")
+            + (outline_command if outline else "")
         )
 
     def hpgl(self) -> bytes:

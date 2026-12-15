@@ -15,6 +15,7 @@ from .errors import ConversionError
 from .geometry import Frame
 from .hpgl import commands, interpret
 from .labels import LABEL_COMMANDS
+from .linetypes import LINE_COMMANDS
 from .pens import PEN_COMMANDS
 
 ID = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -22,7 +23,13 @@ _EXPLICIT = re.compile(r"\s*\{#([^}]*)\}$")
 _QUOTED = re.compile(r'\s*"([^"]*)"')
 # Commands that set state without moving or drawing. Stubs keep them so that the
 # sections around them draw as they do in the whole program.
-_STATE = PEN_COMMANDS | CONFIGURATION | (LABEL_COMMANDS - {"LB", "CP"}) | {"IN", "DF", "DT", "FT"}
+_STATE = (
+    PEN_COMMANDS
+    | CONFIGURATION
+    | LINE_COMMANDS
+    | (LABEL_COMMANDS - {"LB", "CP"})
+    | {"IN", "DF", "DT", "FT"}
+)
 _SILENT = _STATE | {"CO", "PA", "PR", "PU"}  # Commands that never put ink on paper.
 
 
