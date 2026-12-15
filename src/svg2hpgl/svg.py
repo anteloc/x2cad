@@ -122,12 +122,32 @@ def _validate_path(data: str, label: str) -> None:
         raise ConversionError(f"Invalid path data on {label}") from exc
 
 
-def _normalize_geometry(element: ET.Element, tag: str, label: str) -> bool:
-    _validate_transform(element.attrib.get("transform", ""))
-    if "viewBox" in element.attrib:
-        box = _numbers(element.attrib["viewBox"])
+def _viewport(root: ET.Element) -> Frame:
+    box = None
+    if "viewBox" in root.attrib:
+        box = _numbers(root.attrib["viewBox"])
         if len(box) != 4 or box[2] <= 0 or box[3] <= 0:
             raise ConversionError("viewBox requires four numbers and positive dimensions")
+
+    def dimension(name):
+        value = root.get(name, "auto").strip()
+        return None if value == "auto" else length_mm(value)
+
+    width, height = dimension("width"), dimension("height")
+    if width is None or height is None:
+        if box is None:
+            raise ConversionError("SVG requires absolute width and height or a viewBox")
+        if width is None and height is None:
+            width, height = box[2] * _FACTORS["px"], box[3] * _FACTORS["px"]
+        elif width is None:
+            width = height * box[2] / box[3]
+        else:
+            height = width * box[3] / box[2]
+    return Frame.page((width, height))
+
+
+def _normalize_geometry(element: ET.Element, tag: str, label: str) -> bool:
+    _validate_transform(element.attrib.get("transform", ""))
     if "preserveAspectRatio" in element.attrib:
         if not re.fullmatch(
             r"(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max))(?:\s+(?:meet|slice))?",
@@ -136,6 +156,8 @@ def _normalize_geometry(element: ET.Element, tag: str, label: str) -> bool:
             raise ConversionError("Invalid preserveAspectRatio")
         if "slice" in element.attrib["preserveAspectRatio"]:
             raise UnsupportedFeatureError("preserveAspectRatio slice requires clipping support")
+    if tag == "svg":
+        return True  # Root lengths have already been resolved by _viewport.
     auto_lengths = {"width", "height"} if tag == "use" else {"rx", "ry"}
     for key in _LENGTH_ATTRS & element.attrib.keys():
         if key in auto_lengths and element.get(key) == "auto":
@@ -326,10 +348,7 @@ def prepare_svg(text: str) -> tuple[ET.Element, Frame]:
         raise ConversionError(f"Invalid SVG XML: {exc}") from exc
     if root.tag not in {"svg", f"{{{SVG_NS}}}svg"}:
         raise ConversionError("Expected an SVG document root")
-    try:
-        frame = Frame.page((length_mm(root.attrib["width"]), length_mm(root.attrib["height"])))
-    except KeyError as exc:
-        raise ConversionError("SVG requires explicit absolute width and height") from exc
+    frame = _viewport(root)
 
     matcher = stylesheet(e for e in root.iter() if e.tag in {"style", f"{{{SVG_NS}}}style"})
     targets = _index_ids(root)
@@ -367,6 +386,10 @@ def prepare_svg(text: str) -> tuple[ET.Element, Frame]:
             if key not in _GEOMETRY[tag] and key != "transform":
                 raise UnsupportedFeatureError(f"Unsupported attribute {key} on {label}")
             element.set(key, value)
+        if tag == "svg":
+            # Set the resolved viewport on the copy, preserving the original for CSS selectors.
+            element.set("width", number(frame.width / _FACTORS["px"]))
+            element.set("height", number(frame.height / _FACTORS["px"]))
         if not _normalize_geometry(element, tag, label):
             return None
         ancestors = (*ancestors, source)

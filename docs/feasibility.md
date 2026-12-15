@@ -21,7 +21,7 @@ scaling, windowing, painting, polygon and text references.
 | Area | Implemented | Explicitly deferred |
 | --- | --- | --- |
 | SVG geometry | `line`, `polyline`, `polygon`, `rect`, rounded corners, `circle`, `ellipse`, `path` with `M/L/H/V/Z/A/C/S/Q/T` and relative forms | Exact curve primitives in the output |
-| Coordinates | Absolute lengths, physical dimensions, root `viewBox`, aspect-ratio meet/none, affine/group transforms | Percentage lengths, nested viewports, slice/clipping |
+| Coordinates | Absolute lengths, physical dimensions, [sizing from a root `viewBox`](../README.md#convert), aspect-ratio meet/none, affine/group transforms | Percentage lengths, nested viewports, slice/clipping |
 | Painting | Opaque solid strokes, compound fills and holes, presentation attributes, embedded and inline CSS, inheritance, visibility and `currentColor` | Gradients, partial transparency, dashes, markers, masks, filters, CSS at-rules |
 | Structure | Root SVG, groups, `defs`, local `use` of shapes, groups and other instances, descriptive metadata, legacy `baseProfile` | Symbol viewports, external references, raster images, scripts |
 | SVG text | Left-to-right `text` and simple `tspan` runs, anchors, sizes and styles outlined in Roboto | Original font families, editable text, complex layout, text on a path |
@@ -41,7 +41,7 @@ keeping the scaling points, orientation and pen state. Pen 0 is transparent.
 
 ## Measured results
 
-On Apple Silicon macOS with CPython 3.13.9, all 232 core tests and 76 preview
+On Apple Silicon macOS with CPython 3.13.9, all 243 core tests and 77 preview
 tests passed, including independent renders with GNU hp2xx 3.4.4 and librsvg 2.62.0. The built
 wheel also worked outside the checkout in two clean environments, one with
 the preview extra and one with only the core dependencies.

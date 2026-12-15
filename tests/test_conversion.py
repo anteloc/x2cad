@@ -64,6 +64,39 @@ def test_group_transform_and_nonzero_viewbox():
     assert b"PU40,360;PD80,320;" in data
 
 
+@pytest.mark.parametrize(
+    "dimensions, expected",
+    [
+        ("", b"PU0,508;PD1016,0;"),
+        ('width="40mm"', b"PU0,800;PD1600,0;"),
+        ('height="2in" width="auto"', b"PU0,2032;PD4064,0;"),
+    ],
+)
+def test_viewbox_supplies_missing_dimensions_and_preserves_origin(dimensions, expected):
+    svg = (
+        f'<svg {dimensions} viewBox="-12,8,96,48">'
+        '<line x1="-12" y1="8" x2="84" y2="56" stroke="black"/></svg>'
+    )
+    assert expected in svg_to_hpgl(svg)
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        "",
+        'width="1in"',
+        'viewBox="0 0 96"',
+        'viewBox="0 0 0 48" height="1in"',
+        'viewBox="0 0 96 -1"',
+        'viewBox="0 0 96 48" width="0"',
+        'viewBox="0 0 96 48" height="50%"',
+    ],
+)
+def test_missing_or_invalid_viewport_fails(attributes):
+    with pytest.raises(ConversionError):
+        svg_to_hpgl(f'<svg {attributes}><line stroke="black" x2="1"/></svg>')
+
+
 def test_rotated_rectangle_in_centered_square_viewbox():
     svg = svg_document(
         '<rect x="1" y="2" width="3" height="4" transform="rotate(90 5 5)"/>',

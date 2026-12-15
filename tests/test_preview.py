@@ -13,6 +13,14 @@ pytestmark = pytest.mark.preview
 Image = pytest.importorskip("PIL.Image")
 
 
+def test_viewbox_only_preview_uses_css_pixels_at_source_resolution():
+    svg = '<svg viewBox="10 20 96 48"><rect x="10" y="20" width="48" height="48"/></svg>'
+    image = Image.open(BytesIO(render_svg(svg, dpi=192)))
+    assert image.size == (192, 96)
+    assert image.getpixel((48, 48)) == (0, 0, 0)
+    assert image.getpixel((144, 48)) == (255, 255, 255)
+
+
 def test_hpgl_label_preview_respects_window_and_matches_export():
     data = b"SP5;SI.5,.5;PU40,80;IW0,0,400,400;LBOOO\x03;"
     page = (20, 10)

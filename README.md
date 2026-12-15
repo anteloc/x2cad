@@ -37,9 +37,15 @@ uv run svg2hpgl to-svg drawing.hgl -o page.svg --page-size-mm 60 40
 uv run svg2hpgl to-svg examples/alpine-lake.hgl -o lake.svg --page-size-mm 100 60
 ```
 
-SVG inputs need explicit absolute `width` and `height`. Supported units are `px`,
-`mm`, `cm`, `in`, `pt`, `pc`, and `q`. Unitless lengths use SVG user units. CSS
-pixels are 1/96 inch. HPGL uses 40 plotter units/mm.
+Set the root SVG `width` and `height` to specify the physical plot size.
+Supported units are `px`, `mm`, `cm`, `in`, `pt`, `pc` and `q`. CSS pixels are
+1/96 inch. HPGL uses 40 plotter units/mm.
+
+With only a `viewBox`, the converter treats its width and height as CSS pixels.
+For example, `viewBox="0 0 900 900"` gives a 238.125 mm square page. Set just
+`width="100mm"` on that SVG to get a 100 mm square. The converter and preview
+use the `viewBox` aspect ratio to infer the missing or `auto` dimension.
+Without a `viewBox`, both dimensions are required.
 
 Use opaque colors and set `fill="none"` for outlines only. SVG supports lines, polylines,
 polygons, rectangles with or without rounded corners, circles, ellipses and

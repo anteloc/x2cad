@@ -23,6 +23,18 @@ def test_cli_both_directions(fixtures, tmp_path):
     assert 'width="20mm"' in svg.read_text()
 
 
+def test_cli_accepts_a_viewbox_without_explicit_dimensions(tmp_path):
+    source, target = tmp_path / "drawing.svg", tmp_path / "drawing.hgl"
+    source.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 900">'
+        '<path d="M0 0L900 900" fill="none" stroke="black"/></svg>'
+    )
+    result = run("to-hpgl", source, "-o", target)
+    assert result.returncode == 0, result.stderr
+    # 900 CSS pixels at 96 per inch span 9,525 plotter units.
+    assert b"PU0,9525;PD9525,0;" in target.read_bytes()
+
+
 def test_rotated_plot_requires_page_and_preserves_its_margins(fixtures, tmp_path):
     source = fixtures.parents[1] / "examples/alpine-lake.hgl"
     target = tmp_path / "lake.svg"
