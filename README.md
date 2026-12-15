@@ -225,6 +225,29 @@ front.linear((34, -15), (34, 15), 0, axis="y", text="Ø{} k6", at=0.72)
 [hpgl-drafting skill](.agents/skills/hpgl-drafting/SKILL.md) documents the API
 and drafting practice for agents.
 
+### Views from 3D models
+
+With the `cad` extra, `svg2hpgl.cad` draws a [build123d](https://build123d.readthedocs.io)
+solid model on a drafting view. The views are exact projections with hidden lines from the
+OpenCascade kernel, and sections hatch each part's cut faces. Dimensions take
+model points through `cad.project`, so every view and value agrees with the model.
+
+```python
+from build123d import Box, Cylinder
+from svg2hpgl import cad
+
+part = Box(120, 80, 12) - Cylinder(5, 20)
+cad.view(front, part, "front")  # Visible edges thick, hidden edges dashed
+cad.section(side, [part], "left", 0)  # Cut at X = 0 and hatched
+front.linear(cad.project((-60, 0, 0)), cad.project((60, 0, 0)), -12, axis="x")
+```
+
+```sh
+uv run --extra preview --extra cad svg2hpgl draw examples/cad-bracket.py
+```
+
+![A bearing bracket in front, top, section and isometric views from one 3D model](examples/cad-bracket.png)
+
 ## Sculpt organic shapes
 
 The sculpt DSL handles irregular, artistic forms. Shapes are signed distance

@@ -93,10 +93,18 @@ def test_core_does_not_import_optional_packages(fixtures):
 import sys
 class Block:
     def find_spec(self, fullname, path=None, target=None):
-        if fullname.split('.')[0] in {'PIL', 'cairosvg', 'ezdxf', 'pymupdf'}:
-            raise ImportError('Preview dependency intentionally unavailable')
+        if fullname.split('.')[0] in {
+            'PIL', 'cairosvg', 'ezdxf', 'pymupdf', 'build123d', 'OCP', 'numpy', 'contourpy'
+        }:
+            raise ImportError('Optional dependency intentionally unavailable')
 sys.meta_path.insert(0, Block())
-from svg2hpgl import svg_to_hpgl, render_svg, PreviewError
+from svg2hpgl import svg_to_hpgl, render_svg, PreviewError, drafting, sections
+try:
+    import svg2hpgl.cad
+except ImportError as exc:
+    assert 'cad extra' in str(exc)
+else:
+    raise AssertionError('svg2hpgl.cad imported without build123d')
 svg = open(sys.argv[1]).read()
 assert svg_to_hpgl(svg).startswith(b'IN;')
 try:

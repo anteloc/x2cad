@@ -78,6 +78,18 @@ def test_chains_baselines_radii_diameters_and_angles():
     assert labels(part.plot) == ["28", "42", "28", "70", "R12", "Ø24", "45°"]
 
 
+def test_leaders_point_at_their_target_with_the_note_on_a_shoulder():
+    part = view(1)
+    part.leader((10, 10), (30, 80), "4 X Ø10")
+    part.leader((10, 10), (90, 80), "FACE", dot=True)
+    assert labels(part.plot) == ["4 X Ø10", "FACE"]
+    program = part.plot.hpgl().decode(ENCODING)
+    assert program.count("FP;") == 2  # The arrowhead, and the dot.
+    lines = [t.points for t in read_hpgl(part.plot.hpgl()).items if isinstance(t, Trace)]
+    shoulders = [p for p in lines if p[0][1] == p[-1][1] == 80]
+    assert shoulders[0][-1][0] < 30 and shoulders[1][-1][0] > 90  # Away from the target.
+
+
 def test_short_dimensions_put_their_arrows_and_text_outside():
     part = view(1)
     part.linear((0, 0), (2, 0), -8, axis="x")

@@ -1,6 +1,6 @@
 ---
 name: hpgl-drafting
-description: 'Make engineering and technical drawings (mechanical parts, assemblies, general arrangements, schematics) as HP-GL/2 with the svg2hpgl drafting module on a Plot: ISO 5457 sheets with grid zones, ISO 7200 title blocks, parts lists, views at a scale, ISO 129 dimensions (linear, chain, baseline, radius, diameter, angular), center lines and marks, section planes, detail circles, balloons whose leaders never cross, body grids, and simplified springs, threads, bearings and break lines. Use when asked for a mechanical, engineering or technical drawing, a blueprint-style sheet, or dimensions on a drawing.'
+description: 'Make engineering and technical drawings (mechanical parts, assemblies, general arrangements, schematics) as HP-GL/2 with the svg2hpgl drafting module on a Plot: ISO 5457 sheets with grid zones, ISO 7200 title blocks, parts lists, views at a scale, ISO 129 dimensions (linear, chain, baseline, radius, diameter, angular), leaders, center lines and marks, section planes, detail circles, balloons whose leaders never cross, body grids, and simplified springs, threads, bearings and break lines. With the cad extra, project exact views with hidden lines, hatched sections and isometric views from build123d 3D models. Use when asked for a mechanical, engineering or technical drawing, a blueprint-style sheet, dimensions on a drawing, or drawings of a 3D model.'
 ---
 
 # Engineering drawings with the drafting module
@@ -42,7 +42,8 @@ Run `uv run --extra preview svg2hpgl draw name.py` and check the previews. [exam
 | `view.linear(a, b, offset, axis=None, text="{}", decimals=0, at=0.5)` | A linear dimension with extension lines. `axis="x"`: positive offsets go up. `axis="y"`: positive offsets go right. `None`: aligned with a→b, positive offsets to its left. `at` places the text along the line. |
 | `view.chain(points, offset, axis="x")` | Consecutive dimensions on one line (chain dimensioning) |
 | `view.baseline(points, offset, step=3 × size, axis="x")` | Every point from the first, on stacked lines (baseline dimensioning) |
-| `view.radius(center, r, angle=45)` / `view.diameter(center, r, angle=45)` | `R` from the center with one arrow / `Ø` across the circle, with the text outside |
+| `view.radius(center, r, angle=45, at=0.5)` / `view.diameter(center, r, angle=45)` | `R` from the center with one arrow, the text at `at` along it / `Ø` across the circle, with the text outside |
+| `view.leader(target, at, text, dot=False)` | A note, such as `4 X Ø10`, on a leader from the sheet point `at` to a model target: an arrowhead on an edge, or a dot on a surface. The text sits on a horizontal shoulder pointing away from the target. |
 | `view.angular(vertex, start, end, radius)` | An arc from `start` to `end` degrees counterclockwise, with extension lines, labeled such as `45°` |
 | `view.center_line(a, b, extend=2)` / `view.center_mark(center, r, extend=2)` | ISO center lines. Marks cross on long dashes at the center. |
 | `view.cutting_plane(a, b, "A", look="left")` | Section plane: thin center line with thick ends, arrows looking to the `look` side of a→b, and the letters |
@@ -79,4 +80,38 @@ Run `uv run --extra preview svg2hpgl draw name.py` and check the previews. [exam
   - Number every part with `balloons` on a rail beside the view, in the order the parts list uses.
   - List the parts directly above the title block: `ITEM`, `QTY`, `DESCRIPTION` and `MATERIAL` or the standard part designation, such as `DEEP GROOVE BALL BEARING 6206`.
 - **Notes:** write general notes such as units, `GENERAL TOLERANCES ISO 2768-M` and edge breaks near the title block, numbered.
+- **Views from 3D models:** see the next section. They make the views agree by construction, with exact hidden lines and sections.
 - **Sections of the file:** start each view and each part of it with `plot.comment("View: part", id="view-part")`. Then you can render, compare and fix one part at a time with the `sections` commands of the [hpgl-dsl skill](../hpgl-dsl/SKILL.md#fix-one-part-at-a-time).
+
+## Views from 3D models (cad extra)
+
+Model the part as a solid with [build123d](https://build123d.readthedocs.io), then draw any view of it on a drafting `View`. The OpenCascade kernel removes hidden lines. Run scripts with `uv run --extra preview --extra cad svg2hpgl draw name.py`. [examples/cad-bracket.py](../../../examples/cad-bracket.py) draws a bracket in front, top, section and isometric views from one model ([preview](../../../examples/cad-bracket.png)).
+
+```python
+from build123d import Align, Box, Cylinder, Plane, Polygon, Pos, Rot, extrude
+from svg2hpgl import cad
+
+MIN = (Align.CENTER, Align.CENTER, Align.MIN)  # Centered in X and Y, standing on Z = 0.
+part = Box(120, 80, 12, align=MIN)  # Sizes along X, Y, Z.
+part += Pos(0, 29, 60) * Rot(90, 0, 0) * Cylinder(25, 22)  # A boss along Y.
+part += extrude(Plane.YZ.offset(30) * Polygon((28, 12), (28, 62), (-20, 12), align=None), amount=8)
+part -= Pos(0, 29, 60) * Rot(90, 0, 0) * Cylinder(15, 40)  # Subtract to make holes.
+
+front, side = d.View(plot, (95, 170), 1), d.View(plot, (240, 170), 1)  # First-angle layout
+cad.view(front, part, "front")  # Visible edges thick, hidden edges thin and dashed.
+cad.section(side, [part], "left", 0)  # Cut at X = 0, looking from the left.
+front.linear(cad.project((-60, 0, 0), "front"), cad.project((60, 0, 0), "front"), -12, axis="x")
+```
+
+- Models use X to the right, Y to the back and Z up, in millimeters.
+- `look` is `"front"`, `"rear"`, `"top"`, `"bottom"`, `"left"` (seen from the left) or `"right"`. It can also be a pair `(direction, up)` for a pictorial view, such as `((1, 1, -1), (0, 0, 1))` for an isometric view from the front, left and above. Draw pictorial views without hidden lines (`hidden=False`), usually at a smaller scale.
+- `cad.project(point, look)` gives a model point's view coordinates (right, up). Pass those to the View's dimensions, center lines and balloons, so they measure the model exactly.
+- `cad.view(view, shapes, look, hidden=True)` draws a shape or an assembly given as a list. In an assembly, parts hide each other.
+- `cad.section(view, parts, look, at, spacing=1.5, hidden=False)` cuts at the plane `at` model mm along the view direction and draws what lies beyond it.
+  - It hatches each part's cut faces at 45°, −45°, 30° and so on, in turn.
+  - Give `(part, angle)` to choose an angle, and `(part, None)` to leave a part unhatched, as for shafts, keys, pins and ribs cut along their length.
+  - Mark the plane on another view with `view.cutting_plane`.
+- Lines and circles come out as native HP-GL/2 lines, circles and arcs. Other curves come out as fine polylines.
+- **First-angle layout:**
+  - Place each view's `View` origin so that the views line up: the top view directly below the front view with the same origin x, and the view from the left directly right of the front view with the same origin y.
+  - Keep about 30 mm between views for dimensions.

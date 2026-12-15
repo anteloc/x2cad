@@ -197,13 +197,14 @@ class View:
             away = offset + math.copysign(step * i, offset)
             self.linear(points[0], b, away, axis=axis, text=text, decimals=decimals)
 
-    def radius(self, center, r: float, *, angle=45, text="R{}", decimals=0) -> None:
-        """Dimension the radius of an arc from its center, with one arrowhead on the arc."""
+    def radius(self, center, r: float, *, angle=45, text="R{}", decimals=0, at=0.5) -> None:
+        """Dimension the radius of an arc from its center, with one arrowhead on the arc.
+        `at` places the text along the line, such as 0.8 to keep it near the arc."""
         C = self(center)
         a = math.radians(angle)
         P = _along(C, (math.cos(a), math.sin(a)), self.length(r))
         value = self._value(self.length(r), text, decimals)
-        self._dimension_line(C, P, value, arrows=(False, True))
+        self._dimension_line(C, P, value, arrows=(False, True), at=at)
 
     def diameter(self, center, r: float, *, angle=45, text="Ø{}", decimals=0) -> None:
         """Dimension a circle's diameter across its center, with the text outside the circle."""
@@ -232,6 +233,25 @@ class View:
         reach = abs(_width(value, self.size) / 2 * math.cos(m)) + abs(self.size / 2 * math.sin(m))
         at = _along(V, (math.cos(m), math.sin(m)), radius + reach + 0.6)
         self.plot.text(at, value, size=self.size, anchor="center")
+
+    def leader(self, target, at, text: str, *, dot=False) -> None:
+        """A note on a leader from the sheet point `at` to a model target: an arrowhead on
+        an edge or, with `dot`, a dot on a surface. The text sits on a horizontal shoulder
+        that points away from the target."""
+        T = self(target)
+        _solid(self.plot, self.thin)
+        self.plot.line(at, T)
+        if dot:
+            self.plot.circle(T, 0.4, fill=True)
+        else:
+            _arrow(self.plot, T, _unit(at, T), self.arrow)
+        side = -1 if T[0] > at[0] else 1
+        end = (at[0] + side * (_width(text, self.size) + 1), at[1])
+        self.plot.line(at, end)
+        anchor = "bottom-right" if side < 0 else "bottom-left"
+        self.plot.text(
+            (at[0] + side * 0.5, at[1] + 0.4 * self.size), text, size=self.size, anchor=anchor
+        )
 
     # Lines and marks
 
