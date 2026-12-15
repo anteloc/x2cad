@@ -4,8 +4,9 @@ Convert simple monochrome line drawings between SVG and raw HP-GL/2, preserving
 physical size. Optional PNG previews let you inspect either format and compare
 the drawing before and after conversion.
 
-The prototype supports unfilled black strokes and six HPGL commands. See the
-[feature matrix and measured results](docs/feasibility.md).
+The prototype supports unfilled black strokes and seven HPGL input commands.
+See the [feature matrix and measured results](docs/feasibility.md) and
+[tested exports from Cairo, Chiplotle3 and vpype](docs/interoperability.md).
 
 ![A 60 × 40 mm drawing rendered from the original SVG and the converted HPGL](artifacts/forward/side-by-side.png)
 
@@ -40,15 +41,19 @@ non-rounded rectangles, straight-line paths, groups, and affine transforms are
 supported. Curves, fills, text, dashed strokes, references, clipping, and external
 stylesheets fail with a diagnostic instead of silently losing content.
 
-The HPGL input profile is `IN`, `SP0`/`SP1`, `PA`, `PR`, `PU`, and `PD`.
+The HPGL input profile is `IN`, `DF`, `SP0`/`SP1`, `PA`, `PR`, `PU`, and `PD`.
+`DF` restores absolute plotting and keeps the selected pen, its position and
+its up/down state. Device-specific commands such as `PS` are unsupported.
 Output uses absolute integer coordinates. The maximum rounding error is half a
 plotter unit (0.0125 mm) per coordinate axis. Drawing order and pen-up gaps are
 preserved.
 
 Without a page size, HPGL-to-SVG fits the drawing at its original physical scale
 with half a pen width of padding. Supply `--page-size-mm` to retain page offsets
-and margins. Reconstructed SVG strokes are 0.35 mm wide. Original stroke widths,
-caps, joins, document structure, and blank page dimensions are not round-tripped.
+and margins. Reconstructed SVG strokes are 0.35 mm wide with a miter limit of 5.
+HPGL joins the ends of a stroke that returns to its starting point. This can
+change how an open SVG path looks at that point. Original stroke styling,
+document structure and blank page dimensions are not round-tripped.
 
 ## Render and compare
 
@@ -132,8 +137,8 @@ destination. A write failure during comparison can leave a subset of the six fil
 ```sh
 uv sync
 uv run pytest -m 'not preview'
-uv run ruff check src tests
-uv run ruff format --check src tests
+uv run ruff check src tests tools
+uv run ruff format --check src tests tools
 uv build
 
 uv sync --extra preview
@@ -142,7 +147,7 @@ uv run --extra preview pytest -m preview --basetemp=artifacts/pytest
 ```
 
 The preview suite requires Cairo and uses generated diagnostic images. Its
-independent-reference test additionally needs GNU `hp2xx` on `PATH`, or the
+independent reference tests additionally need GNU `hp2xx` on `PATH`, or the
 `HP2XX` environment variable pointing to that executable. Install it on Debian
 or Ubuntu with the following command.
 
@@ -150,11 +155,11 @@ or Ubuntu with the following command.
 sudo apt-get install hp2xx
 ```
 
-The reference test skips locally when hp2xx is absent. CI installs and requires it.
+The reference tests skip locally when hp2xx is absent. CI installs and requires it.
 The macOS verification used an independently built GNU hp2xx 3.4.4.
 
 The preview CI job saves the images and reports as `drawing-comparisons`.
 The separate core job checks installation without preview dependencies.
-Tests use independently calculated
-coordinates, property-based cases, direct renderer calibration, deliberate visual
-defects, CLI subprocesses, and a clean wheel installation.
+Tests use independently calculated coordinates, property-based cases, external
+exports, direct renderer calibration, deliberate visual defects, CLI subprocesses
+and a clean wheel installation.

@@ -124,6 +124,14 @@ def test_relative_coordinates_and_mode_changes():
     assert hpgl_to_svg(absolute) == hpgl_to_svg(relative)
 
 
+def test_default_values_restore_absolute_mode_without_lifting_or_moving_the_pen():
+    data = b"IN;SP1;PU40,40;PR;PD80,0;DF;PD120,120;PU;DF;PA200,40;PD240,40;"
+    root = ET.fromstring(hpgl_to_svg(data, page_size_mm=(10, 10)))
+    assert [path.get("d") for path in root] == ["M 1 9 L 3 9 L 3 7", "M 5 9 L 6 9"]
+    with pytest.raises(ConversionError, match="DF takes no parameters"):
+        hpgl_to_svg(b"IN;DF1;SP1;PD40,40;")
+
+
 def test_deselection_pen_gaps_and_initialization():
     data = b"IN;SP1;PU40,40;PD80,40;SP0;PA400,400;SP1;PD440,400;IN;SP1;PU40,80;PD80,80;"
     root = ET.fromstring(hpgl_to_svg(data, page_size_mm=(20, 20)))

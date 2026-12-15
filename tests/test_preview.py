@@ -82,6 +82,80 @@ def test_hpgl_initialization_deselection_and_dots():
     assert max(image.getpixel((50, 150))) < 128  # isolated dot
 
 
+def test_default_values_keep_the_pen_down_and_restore_absolute_mode():
+    data = b"IN;SP1;PR;PU40,40;PD80,0;DF;PD120,120;PU;"
+    image = Image.open(BytesIO(render_hpgl(data, dpi=254, page_size_mm=(10, 10))))
+    assert max(image.getpixel((30, 80))) < 128
+    assert image.getpixel((40, 80)) == (255, 255, 255)
+
+
+def test_chiplotle_pen_down_before_absolute_path_does_not_add_a_dot(fixtures):
+    hpgl = (fixtures / "exports/chiplotle-boat.hgl").read_bytes()
+    image = Image.open(BytesIO(render_hpgl(hpgl, page_size_mm=(80, 50), dpi=508)))
+    # The leftmost wave starts at (6, 39) mm with a butt cap.
+    assert image.getpixel((117, 780)) == (255, 255, 255)
+    assert max(image.getpixel((125, 780))) < 128
+
+
+def test_closed_stroke_joins_across_commands_and_at_the_start():
+    hpgl = b"IN;SP1;PU80,320;PD320,320;PA320,80;PD80,80,80,320;PU;"
+    svg = hpgl_to_svg(hpgl, page_size_mm=(10, 10))
+    for png in (render_hpgl(hpgl, page_size_mm=(10, 10), dpi=508), render_svg(svg, dpi=508)):
+        image = Image.open(BytesIO(png))
+        for corner in [(38, 38), (161, 38), (161, 161), (38, 161)]:
+            assert max(image.getpixel(corner)) < 128
+
+
+def test_miters_longer_than_five_pen_widths_are_beveled():
+    hpgl = b"IN;SP1;PU40,160;PD280,200,40,240;PU;"
+    svg = hpgl_to_svg(hpgl, page_size_mm=(10, 10))
+    for png in (render_hpgl(hpgl, page_size_mm=(10, 10), dpi=508), render_svg(svg, dpi=508)):
+        image = Image.open(BytesIO(png))
+        assert max(image.getpixel((139, 100))) < 128
+        assert image.getpixel((148, 100)) == (255, 255, 255)
+
+
+@pytest.mark.parametrize(
+    "filename, page, dpi",
+    [
+        ("vpype-peaks.svg", (297, 210), 127),
+        ("vpype-peaks.hpgl", (297, 210), 127),
+        ("cairo-boat.svg", (80, 50), 254),
+        ("chiplotle-boat.hgl", (80, 50), 254),
+    ],
+)
+def test_export_comparisons_preserve_ink_in_both_directions(
+    fixtures, tmp_path, filename, page, dpi
+):
+    from PIL import ImageChops, ImageFilter
+
+    source = fixtures / "exports" / filename
+    if source.suffix == ".svg":
+        target = tmp_path / "plot.hgl"
+        target.write_bytes(svg_to_hpgl(source.read_text()))
+    else:
+        target = tmp_path / "drawing.svg"
+        target.write_text(hpgl_to_svg(source.read_bytes(), page_size_mm=page))
+
+    compare_files(source, target, output_dir=tmp_path, page_size_mm=page, dpi=dpi)
+    masks = []
+    for name in ("before.png", "after.png"):
+        with Image.open(tmp_path / name) as image:
+            mask = image.convert("L").point(lambda value: 255 if value < 128 else 0)
+            assert mask.getbbox()
+            masks.append(mask)
+    before, after = masks
+    # Allow one pixel of antialiasing uncertainty. No stroke may disappear.
+    assert ImageChops.subtract(before, after.filter(ImageFilter.MaxFilter(3))).getbbox() is None
+    extra = ImageChops.subtract(after, before.filter(ImageFilter.MaxFilter(3)))
+    if filename == "cairo-boat.svg":
+        # Cairo returns to the start without Z on the hull and both sails.
+        # HPGL joins these endpoints. At 10 px/mm a miter can extend 8.75 px.
+        for x, y in [(180, 330), (390, 50), (420, 110)]:
+            extra.paste(0, (x - 9, y - 9, x + 9, y + 9))
+    assert extra.getbbox() is None
+
+
 @pytest.mark.parametrize("before_suffix", ["svg", "hgl"])
 def test_comparison_artifacts_both_directions(fixtures, tmp_path, before_suffix):
     source = tmp_path / f"before.{before_suffix}"

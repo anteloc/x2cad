@@ -8,6 +8,7 @@ from .errors import ConversionError
 type Point = tuple[float, float]
 type Stroke = tuple[Point, ...]
 PEN_WIDTH_MM = 0.35
+MITER_LIMIT = 5
 UNITS_PER_MM = 40
 MAX_COORDINATE = 2**30 - 1
 

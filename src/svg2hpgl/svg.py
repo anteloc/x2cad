@@ -12,7 +12,7 @@ from svgelements import SVG, Close, Line, Move, Path, Shape
 from tinycss2.color3 import parse_color
 
 from .errors import ConversionError, UnsupportedFeatureError
-from .geometry import PEN_WIDTH_MM, Drawing, Frame, number
+from .geometry import MITER_LIMIT, PEN_WIDTH_MM, Drawing, Frame, number
 
 SVG_NS = "http://www.w3.org/2000/svg"
 _NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
@@ -43,7 +43,7 @@ _PAINT = {
     "stroke-dasharray",
 }
 _GEOMETRY = {
-    "svg": {"width", "height", "viewBox", "preserveAspectRatio", "version"},
+    "svg": {"width", "height", "viewBox", "preserveAspectRatio", "version", "baseProfile"},
     "g": set(),
     "line": {"x1", "x2", "y1", "y2"},
     "polyline": {"points"},
@@ -130,7 +130,7 @@ def prepare_svg(text: str) -> tuple[str, Frame]:
     def visit(element, inherited, is_root=False):
         tag = element.tag.removeprefix(f"{{{SVG_NS}}}")
         label = f"<{tag}>" + (f" #{element.attrib['id']}" if "id" in element.attrib else "")
-        if tag in {"title", "desc", "metadata"}:
+        if tag in {"title", "desc", "metadata"} or (tag == "defs" and len(element) == 0):
             return False
         style = element.attrib.pop("style", "")
         for declaration in tinycss2.parse_declaration_list(
@@ -273,22 +273,27 @@ def write_svg(drawing: Drawing, frame: Frame) -> str:
             "width": f"{number(frame.width)}mm",
             "height": f"{number(frame.height)}mm",
             "viewBox": f"0 0 {number(frame.width)} {number(frame.height)}",
+            "stroke-miterlimit": str(MITER_LIMIT),
         },
     )
     for stroke in drawing.require_ink().strokes:
         points = [(x - frame.x, frame.y + frame.height - y) for x, y in stroke]
-        if len(points) == 1:
+        dot = all(point == stroke[0] for point in stroke)
+        closed = not dot and stroke[0] == stroke[-1]
+        if closed:
+            points.pop()
+        elif len(points) == 1:
             points *= 2
         data = " ".join(
             f"{'M' if i == 0 else 'L'} {number(x)} {number(y)}" for i, (x, y) in enumerate(points)
         )
         attributes = {
-            "d": data,
+            "d": data + " Z" if closed else data,
             "fill": "none",
             "stroke": "black",
             "stroke-width": number(PEN_WIDTH_MM),
         }
-        if all(point == stroke[0] for point in stroke):
+        if dot:
             attributes["stroke-linecap"] = "round"
         ET.SubElement(root, "path", attributes)
     return ET.tostring(root, encoding="unicode") + "\n"

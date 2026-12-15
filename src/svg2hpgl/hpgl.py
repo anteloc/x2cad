@@ -1,4 +1,4 @@
-"""Strict interpreter and deterministic writer for the six-command line profile."""
+"""Strict interpreter and deterministic writer for monochrome line drawings."""
 
 import math
 import re
@@ -9,7 +9,7 @@ from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing
 
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
 _COMMAND = re.compile(r"[a-zA-Z]{2}")
-_SUPPORTED = {"IN", "SP", "PA", "PR", "PU", "PD"}
+_SUPPORTED = {"IN", "DF", "SP", "PA", "PR", "PU", "PD"}
 
 
 @dataclass(frozen=True)
@@ -65,8 +65,8 @@ def commands(data: bytes) -> list[Command]:
                 raise ConversionError(f"Missing numeric separator in {name} at byte {pos}")
         if comma:
             raise ConversionError(f"Missing parameter in {name} at byte {pos}")
-        if name == "IN" and values:
-            raise ConversionError(f"IN takes no parameters (byte {start})")
+        if name in {"IN", "DF"} and values:
+            raise ConversionError(f"{name} takes no parameters (byte {start})")
         if name == "SP" and (len(values) > 1 or (values and values[0] not in (0, 1))):
             raise UnsupportedFeatureError(f"Only SP0 and SP1 are supported (byte {start})")
         if name in {"PA", "PR", "PU", "PD"} and len(values) % 2:
@@ -91,6 +91,8 @@ def read_hpgl(data: bytes) -> Drawing:
         if name == "IN":
             finish()
             position, absolute, down = (0.0, 0.0), True, False
+        elif name == "DF":
+            absolute = True
         elif name == "SP":
             finish()
             selected = bool(values and values[0] == 1)

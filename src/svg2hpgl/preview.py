@@ -9,7 +9,7 @@ from io import BytesIO
 from pathlib import Path
 
 from .errors import ConversionError, PreviewError
-from .geometry import PEN_WIDTH_MM, Frame
+from .geometry import MITER_LIMIT, PEN_WIDTH_MM, Frame
 from .hpgl import commands
 from .io import atomic_write
 from .svg import prepare_svg
@@ -105,29 +105,50 @@ def _hpgl_player(hpgl: bytes):
     except ImportError as exc:
         raise PreviewError("Install preview dependencies: pip install 'svg2hpgl[preview]'") from exc
 
-    class TransparentRecorder(Recorder):
+    class StrokeRecorder(Recorder):
+        # ezdxf emits one polyline per command. A single pen stroke can span many.
+        def __init__(self):
+            super().__init__()
+            self.points = []
+
         def draw_polyline(self, properties, points):
-            if properties.pen_index != 0:
-                super().draw_polyline(properties, points)
+            if properties.pen_index == 0:
+                return
+            for point in points:
+                if not self.points or self.points[-1] != point:
+                    self.points.append(point)
+
+        def finish_stroke(self, plotter):
+            if self.points:
+                super().draw_polyline(plotter.properties, self.points)
+                self.points.clear()
 
     class ProfileInterpreter(Interpreter):
-        # ezdxf 1.4 ignores IN and empty SP, and doesn't record isolated PD dots.
+        # ezdxf 1.4 ignores IN, DF, empty SP and isolated PD dots.
         def cmd_in(self, args):
+            recorder.finish_stroke(self.plotter)
             pen = self.plotter.properties.pen_index
-            self.plotter = Plotter(self.plotter.backend)
+            self.plotter = Plotter(recorder)
             self.plotter.set_current_pen(pen)
 
+        def cmd_df(self, args):
+            self.plotter.set_absolute_mode()
+
         def cmd_sp(self, args):
+            recorder.finish_stroke(self.plotter)
             super().cmd_sp(args or [b"0"])
 
-        def cmd_pd(self, args):
-            super().cmd_pd(args)
-            if not args:
-                self.plotter.backend.draw_polyline(
-                    self.plotter.properties, [self.plotter.page_location]
-                )
+        def cmd_pu(self, args):
+            recorder.finish_stroke(self.plotter)
+            super().cmd_pu(args)
 
-    recorder = TransparentRecorder()
+        def cmd_pd(self, args):
+            # A bare PD may start a PA/PR path. Only draw a dot if no move follows.
+            if not args:
+                recorder.draw_polyline(self.plotter.properties, [self.plotter.page_location])
+            super().cmd_pd(args)
+
+    recorder = StrokeRecorder()
     plotter = Plotter(recorder)
     plotter.set_current_pen(0)
     interpreter = ProfileInterpreter(plotter)
@@ -144,6 +165,7 @@ def _hpgl_player(hpgl: bytes):
         raise PreviewError(
             f"HPGL renderer could not interpret input: {interpreter.errors or interpreter.not_implemented_commands}"
         )
+    recorder.finish_stroke(interpreter.plotter)
     player = recorder.player()
     box = player.bbox()
     if not box.has_data:
@@ -175,6 +197,7 @@ def _hpgl_image(hpgl: bytes, frame: Frame | None, dpi: int):
             page = document.new_page(
                 width=max(1, frame.width * mm_to_pt), height=max(1, frame.height * mm_to_pt)
             )
+            shape = page.new_shape()
             for kind, properties, data in player.recordings():
                 if kind.name != "POLYLINE":
                     raise PreviewError(f"Unsupported HPGL recording {kind.name}")
@@ -186,10 +209,19 @@ def _hpgl_image(hpgl: bytes, frame: Frame | None, dpi: int):
                     for p in data.vertices()
                 ]
                 width = properties.pen_width * mm_to_pt
-                if len(points) == 1 or all(p == points[0] for p in points):
-                    page.draw_circle(points[0], width / 2, color=None, fill=(0, 0, 0))
+                if len(points) == 1:
+                    shape.draw_circle(points[0], width / 2)
+                    shape.finish(color=None, fill=(0, 0, 0))
                 else:
-                    page.draw_polyline(points, color=(0, 0, 0), width=width)
+                    closed = points[0] == points[-1]
+                    shape.draw_polyline(points[:-1] if closed else points)
+                    shape.finish(width=width, closePath=closed)
+            shape.commit()
+            # PyMuPDF exposes joins but no miter limit. Set it in the PDF graphics state.
+            stream = page.get_contents()[0]
+            document.update_stream(
+                stream, f"{MITER_LIMIT} M\n".encode() + document.xref_stream(stream)
+            )
             pixmap = page.get_pixmap(dpi=dpi, alpha=False)
             image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
         # PDF pixels use ceil; fix the shared pixel-grid boundary without rescaling ink.
