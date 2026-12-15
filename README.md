@@ -40,13 +40,13 @@ SVG inputs need explicit absolute `width` and `height`. Supported units are `px`
 `mm`, `cm`, `in`, `pt`, `pc`, and `q`. Unitless lengths use SVG user units. CSS
 pixels are 1/96 inch. HPGL uses 40 plotter units/mm.
 
-Use opaque strokes and `fill="none"`. SVG supports lines, polylines,
+Use opaque colors and set `fill="none"` for outlines only. SVG supports lines, polylines,
 polygons, rectangles with or without rounded corners, circles, ellipses and
 paths including `A`, `C`, `S`, `Q`, `T` and their relative forms. Groups and
 affine transforms are supported. A local `<use href="#id">` can repeat a shape,
 group or another instance. Embedded stylesheets and inline styles control
 paint and visibility. See the [compass example](examples/compass.svg) and
-[its plotted output](artifacts/reuse/compass.png). Fills, text, dashed strokes,
+[its plotted output](artifacts/reuse/compass.png). Text, dashed strokes,
 symbol viewports, SVG clipping paths and external references remain unsupported.
 
 HPGL input accepts `IN`, `DF`, `SP0`/`SP1`, `PA`, `PR`, `PU`, `PD`, circles (`CI`),
@@ -87,6 +87,32 @@ to black. SVG paths retain nondefault pen IDs in `data-hpgl-pen`.
 or a page size. `WU0` restores metric widths. We approximate a device hairline
 (`PW0`) with one plotter unit. For nonuniform SVG transforms we use the
 area-equivalent width, multiplying by the square root of the absolute determinant.
+
+## Solid fills and hatching
+
+The [record example](examples/record.svg) combines compound fills, holes and
+strokes. [Compare the result](artifacts/record.png). Closed and open subpaths
+in a shape share its SVG `fill-rule`. The converter closes each boundary for
+filling, then plots the original strokes separately in document order.
+
+```sh
+uv run svg2hpgl to-hpgl examples/record.svg -o solid.hgl
+uv run svg2hpgl to-hpgl examples/record.svg -o hatched.hgl --hatch-spacing-mm 0.3
+```
+
+By default, filled shapes use native polygon mode (`PM0`, `PM1`, `PM2`) with
+`FP0` for even-odd or `FP1` for nonzero winding. For a pen plotter, pass
+`hatch_spacing_mm=0.3` in Python or the CLI flag above to replace solid fills
+with parallel 0.35 mm pen strokes. Spacing must be at least one plotter unit
+(0.025 mm). Gaps smaller than a pen width can close. Features narrower than
+the spacing can fall between lines. Overlapping ink depends on the physical pens.
+
+HPGL import supports polygon outlines (`EP`), rectangles (`EA`, `ER`, `RA`,
+`RR`), wedges (`EW`, `WG`) and solid, hatched and cross-hatched fills
+(`FT1`–`FT4`). Hatch spacing defaults to 1% of the scaling diagonal.
+Both conversion and preview use Clipper for area intersections. The output
+stores hatch marks as strokes. Gradients, transparency and raster patterns
+remain outside the supported profile.
 
 ## Render and compare
 

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="70mm" height="46mm" viewBox="0 0 70 46">
+  <title>Vinyl record in a color-block sleeve</title>
+  <g transform="translate(46 23)" fill-rule="evenodd">
+    <path fill="#202c43" d="M-17 0 A17 17 0 1 1 17 0 A17 17 0 1 1 -17 0 Z
+                             M-6 0 A6 6 0 1 1 6 0 A6 6 0 1 1 -6 0 Z"/>
+    <path fill="#fbad38" d="M-6 0 A6 6 0 1 1 6 0 A6 6 0 1 1 -6 0 Z
+                            M-1 0 A1 1 0 1 1 1 0 A1 1 0 1 1 -1 0 Z"/>
+    <path fill="none" stroke="#6983a9" stroke-width=".45"
+          d="M4 -14 A14.56 14.56 0 0 1 14 -4 M4 -12 A12.65 12.65 0 0 1 12 -4
+             M-4 14 A14.56 14.56 0 0 1 -14 4"/>
+  </g>
+  <rect x="6" y="5" width="34" height="36" rx="1" fill="#ec563c"/>
+  <path d="M6 17 Q14 9 23 17 T40 17 V33 Q31 41 23 33 T6 33 Z" fill="#ffdb88"/>
+  <path d="M6 22 Q14 14 23 22 T40 22 V28 Q31 36 23 28 T6 28 Z" fill="#008277"/>
+  <circle cx="32" cy="12" r="3" fill="#ffdb88"/>
+</svg>

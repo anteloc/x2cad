@@ -18,9 +18,9 @@ __all__ = [
 ]
 
 
-def svg_to_hpgl(svg: str) -> bytes:
-    """Convert SVG strokes to raw ASCII HP-GL/2 with physical pen widths."""
-    return write_hpgl(read_svg(svg))
+def svg_to_hpgl(svg: str, *, hatch_spacing_mm: float | None = None) -> bytes:
+    """Convert SVG to raw HP-GL/2. Optional spacing replaces solid fills with pen strokes."""
+    return write_hpgl(read_svg(svg), hatch_spacing_mm=hatch_spacing_mm)
 
 
 def hpgl_to_svg(hpgl: bytes, *, page_size_mm: tuple[float, float] | None = None) -> str:

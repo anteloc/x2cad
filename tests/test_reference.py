@@ -41,6 +41,28 @@ def test_original_compass_matches_converted_plot(fixtures, tmp_path):
         assert ImageChops.subtract(source_mask, nearby).getbbox() is None
 
 
+def test_color_and_solid_fills_match_raw_svg(fixtures, tmp_path):
+    executable = shutil.which("rsvg-convert")
+    if not executable:
+        pytest.skip("rsvg-convert is required for the independent SVG test")
+    Image = pytest.importorskip("PIL.Image")
+    ImageChops = pytest.importorskip("PIL.ImageChops")
+    source = fixtures.parents[1] / "examples/record.svg"
+    expected, actual = tmp_path / "source.png", tmp_path / "plot.png"
+    subprocess.run(
+        [executable, "-d", "254", "-p", "254", "-b", "white", "-o", expected, source], check=True
+    )
+    plot = svg_to_hpgl(source.read_text())
+    actual.write_bytes(render_hpgl(plot, dpi=254, page_size_mm=(70, 46)))
+    with Image.open(expected) as a, Image.open(actual) as b:
+        assert a.size == b.size == (700, 460)
+        assert b.getpixel((460, 230)) == (255, 255, 255)
+        assert b.getpixel((580, 230)) == (32, 44, 67)
+        delta = ImageChops.difference(a.convert("RGB"), b.convert("RGB"))
+        for channel in delta.split():
+            assert sum(channel.histogram()[32:]) < 0.01 * 700 * 460
+
+
 def render_reference(data, page_mm, tmp_path, origin_mm=(0, 0)):
     executable = os.environ.get("HP2XX") or shutil.which("hp2xx")
     if not executable:

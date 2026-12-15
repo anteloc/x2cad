@@ -33,6 +33,12 @@ def main(argv: list[str] | None = None) -> None:
         command.add_argument("-o", "--output", type=Path, required=True)
         if name != "to-hpgl":
             _page_option(command)
+        else:
+            command.add_argument(
+                "--hatch-spacing-mm",
+                type=float,
+                help="Draw solid fills with parallel pen strokes at this spacing in mm",
+            )
         if name == "render":
             command.add_argument("--dpi", type=int, default=300)
     compare = subcommands.add_parser(
@@ -58,7 +64,9 @@ def main(argv: list[str] | None = None) -> None:
         if args.input.resolve() == args.output.resolve():
             raise ConversionError("Input and output paths must be different")
         if args.command == "to-hpgl":
-            result = svg_to_hpgl(args.input.read_text(encoding="utf-8"))
+            result = svg_to_hpgl(
+                args.input.read_text(encoding="utf-8"), hatch_spacing_mm=args.hatch_spacing_mm
+            )
         elif args.command == "to-svg":
             result = hpgl_to_svg(args.input.read_bytes(), page_size_mm=args.page_size_mm).encode()
         elif file_format(args.input) == "svg":

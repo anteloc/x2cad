@@ -13,10 +13,11 @@ from xml.etree import ElementTree as ET
 from .coordinates import CONFIGURATION, Coordinates, extend_rays
 from .curves import chord_count, three_point_kind
 from .errors import ConversionError, PreviewError
-from .geometry import MITER_LIMIT, UNITS_PER_MM, Frame
+from .geometry import MITER_LIMIT, UNITS_PER_MM, Drawing, Fill, Frame, Pen, Trace
 from .hpgl import commands
 from .io import atomic_write
 from .pens import PEN_COMMANDS, Pens
+from .polygons import POLYGON_COMMANDS, Polygons
 from .svg import prepare_svg
 
 MAX_PIXELS = 64_000_000
@@ -131,13 +132,13 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
     validated = commands(hpgl)  # Reject anything the renderer would silently ignore.
     try:
         import pymupdf  # noqa: F401
-        from ezdxf.addons.hpgl2.backend import Recorder
         from ezdxf.addons.hpgl2.interpreter import Interpreter
         from ezdxf.addons.hpgl2.plotter import Plotter
         from ezdxf.addons.hpgl2.tokenizer import Command
         from ezdxf.colors import RGB
         from ezdxf.math import Vec2
         from ezdxf.math.clipping import CohenSutherlandLineClipping2d
+        from ezdxf.path import Path as PlotPath
     except ImportError as exc:
         raise PreviewError("Install preview dependencies: pip install 'svg2hpgl[preview]'") from exc
 
@@ -148,11 +149,11 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
         def page_points(self, points):
             return [self.page_point(*p) for p in points]
 
-    class StrokeRecorder(Recorder):
+    class StrokeRecorder:
         # ezdxf emits one polyline per command. A single pen stroke can span many.
         def __init__(self):
-            super().__init__()
             self.points = []
+            self.items = []
 
         def set_bounds(self, bounds):
             self.clipper = None
@@ -196,7 +197,9 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
             if self.points:
                 if self.points[-1].isclose(self.points[0], rel_tol=0, abs_tol=1e-8):
                     self.points[-1] = self.points[0]
-                super().draw_polyline(properties, self.points)
+                pen = Pen(tuple(properties.pen_color), properties.pen_width, properties.pen_index)
+                points = tuple((p.x / UNITS_PER_MM, p.y / UNITS_PER_MM) for p in self.points)
+                self.items.append(Trace(points, pen))
                 self.points.clear()
 
     class ProfilePlotter(Plotter):
@@ -204,6 +207,7 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
             super().__init__(backend)
             self.page = PlotPage(frame)
             self.pens = Pens()
+            self.polygons = Polygons()
             self.ink = None
             backend.set_bounds(self.page.bounds)
 
@@ -218,15 +222,56 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
 
         def configure(self, name, values):
             location = self.page_location
-            self.page.configure(name, values)
+            self.polygons.configure(self.page, name, values)
             self.move_to_abs(Vec2(self.page.user(location)))
             self.backend.set_bounds(self.page.bounds)
 
+        def polygon_command(self, name, values):
+            self.backend.finish_stroke(self.properties)
+            location, down, items = self.polygons.command(
+                name,
+                values,
+                tuple(self.page_location),
+                self.is_pen_down,
+                self.page,
+                self.pens.current(self.page),
+            )
+            self.move_to_abs(Vec2(self.page.user(location)))
+            self.is_pen_down = down
+            self.backend.items.extend(items)
+
+        def plot_abs_polyline(self, points):
+            if not self.polygons.active:
+                return super().plot_abs_polyline(points)
+            for point in points:
+                self.move_to_abs(point)
+                self.polygons.move(tuple(self.page_location), self.is_pen_down)
+
+        def plot_abs_cubic_bezier(self, ctrl1, ctrl2, end):
+            if not self.polygons.active:
+                return super().plot_abs_cubic_bezier(ctrl1, ctrl2, end)
+            path = PlotPath(self.page_location)
+            path.curve4_to(
+                self.page.page_point(*end),
+                self.page.page_point(*ctrl1),
+                self.page.page_point(*ctrl2),
+            )
+            for p in list(path.flattening(0.1, segments=16))[1:]:
+                self.polygons.move((p.x, p.y), self.is_pen_down)
+            self.move_to_abs(end)
+
         # ezdxf's circle routine sends user coordinates straight to the backend.
         def plot_abs_circle(self, radius, chord_angle):
+            if self.polygons.active:
+                point = self.polygons.close(tuple(self.page_location), self.is_pen_down)
+                self.move_to_abs(Vec2(self.page.user(point)))
             center = self.user_location
             self.move_to_abs(center + Vec2(radius, 0))
+            if self.polygons.active:
+                self.polygons.move(tuple(self.page_location), False)
             self.plot_abs_arc(center, 360, chord_angle)
+            if self.polygons.active:
+                self.polygons.close(tuple(self.page_location), True)
             self.move_to_abs(center)
 
         # ezdxf rounds chord counts down for some angles and can divide by zero
@@ -269,6 +314,7 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
             recorder.finish_stroke(self.plotter.properties)
 
         def cmd_df(self, args):
+            self.plotter.polygons = Polygons()
             self.plotter.configure("DF", ())
             self.plotter.set_absolute_mode()
 
@@ -278,7 +324,7 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
 
         def cmd_pd(self, args):
             # A bare PD may start a PA/PR path. Only draw a dot if no move follows.
-            if not args:
+            if not args and not self.plotter.polygons.active:
                 recorder.draw_polyline(self.plotter.properties, [self.plotter.page_location])
             super().cmd_pd(args)
 
@@ -288,7 +334,9 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
     interpreter = ProfileInterpreter(plotter)
     # Pass validated tokens directly. ezdxf's tokenizer misses sign separators.
     for command in validated:
-        if command.name in PEN_COMMANDS:
+        if command.name in POLYGON_COMMANDS:
+            interpreter.plotter.polygon_command(command.name, command.values)
+        elif command.name in PEN_COMMANDS:
             if command.name == "SP":
                 recorder.finish_stroke(interpreter.plotter.properties)
             interpreter.plotter.pens.configure(command.name, command.values)
@@ -304,18 +352,13 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
             f"HPGL renderer could not interpret input: {interpreter.errors or interpreter.not_implemented_commands}"
         )
     recorder.finish_stroke(interpreter.plotter.properties)
-    player = recorder.player()
-    frame = Frame.ink(
-        (p.x / UNITS_PER_MM, p.y / UNITS_PER_MM, properties.pen_width)
-        for _, properties, data in player.recordings()
-        for p in data.vertices()
-    )
-    return player, frame
+    drawing = Drawing(recorder.items).require_ink()
+    return drawing, drawing.ink_frame()
 
 
 def _hpgl_image(hpgl: bytes, frame: Frame | None, dpi: int):
     Image, _, _ = _image_modules()
-    player, ink_frame = _hpgl_player(hpgl, frame)
+    drawing, ink_frame = _hpgl_player(hpgl, frame)
     frame = frame or ink_frame
     size = _pixel_size(frame, dpi)
     import pymupdf
@@ -331,18 +374,22 @@ def _hpgl_image(hpgl: bytes, frame: Frame | None, dpi: int):
                 width=max(1, frame.width * mm_to_pt), height=max(1, frame.height * mm_to_pt)
             )
             shape = page.new_shape()
-            for kind, properties, data in player.recordings():
-                if kind.name != "POLYLINE":
-                    raise PreviewError(f"Unsupported HPGL recording {kind.name}")
-                points = [
-                    pymupdf.Point(
-                        (p.x / 40 - frame.x) * mm_to_pt,
-                        (frame.y + frame.height - p.y / 40) * mm_to_pt,
-                    )
-                    for p in data.vertices()
+
+            def on_page(points):
+                return [
+                    pymupdf.Point((x - frame.x) * mm_to_pt, (frame.y + frame.height - y) * mm_to_pt)
+                    for x, y in points
                 ]
-                width = properties.pen_width * mm_to_pt
-                color = tuple(v / 255 for v in properties.pen_color)
+
+            for item in drawing.items:
+                color = tuple(v / 255 for v in item.pen.rgb)
+                if isinstance(item, Fill):
+                    for ring in item.contours:
+                        shape.draw_polyline(on_page(ring))
+                    shape.finish(color=None, fill=color, even_odd=item.rule == "evenodd")
+                    continue
+                points = on_page(item.points)
+                width = item.pen.width * mm_to_pt
                 if len(points) == 1:
                     shape.draw_circle(points[0], width / 2)
                     shape.finish(color=None, fill=color)

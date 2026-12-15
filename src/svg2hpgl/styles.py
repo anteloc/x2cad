@@ -9,6 +9,7 @@ from .errors import ConversionError, UnsupportedFeatureError
 
 INITIAL = {
     "fill": "black",
+    "fill-rule": "nonzero",
     "stroke": "none",
     "stroke-width": "1",
     "color": "black",

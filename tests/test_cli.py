@@ -56,6 +56,15 @@ def test_cli_filesystem_and_usage_errors(fixtures, tmp_path):
     )
 
 
+def test_cli_hatch_option(fixtures, tmp_path):
+    source = fixtures.parents[1] / "examples/record.svg"
+    target = tmp_path / "hatched.hgl"
+    result = run("to-hpgl", source, "-o", target, "--hatch-spacing-mm", 0.3)
+    assert result.returncode == 0, result.stderr
+    data = target.read_bytes()
+    assert data.count(b"PD") > 100 and b"FP" not in data
+
+
 @pytest.mark.preview
 def test_preview_commands(fixtures, tmp_path):
     pytest.importorskip("PIL")

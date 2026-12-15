@@ -13,8 +13,9 @@ from .coordinates import (
 )
 from .curves import TOLERANCE_MM, bezier_points, circular_arc, three_point_arc, three_point_kind
 from .errors import ConversionError, UnsupportedFeatureError
-from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing, Frame, Point, Trace
+from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing, Fill, Frame, Point, Trace
 from .pens import PEN_COMMANDS, Pens, PenWriter, validate_pen
+from .polygons import POLYGON_COMMANDS, Polygons, hatch, validate_polygon
 
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
 _COMMAND = re.compile(r"[a-zA-Z]{2}")
@@ -23,6 +24,7 @@ _SUPPORTED = {
     "IN",
     "DF",
     *PEN_COMMANDS,
+    *POLYGON_COMMANDS,
     "PA",
     "PR",
     "PU",
@@ -49,6 +51,7 @@ def commands(data: bytes) -> list[Command]:
     except UnicodeDecodeError as exc:
         raise ConversionError("The supported HPGL profile requires ASCII input") from exc
     result = []
+    polygon = False
     pos = 0
     while pos < len(text):
         if text[pos] in " \t\r\n;":
@@ -107,12 +110,16 @@ def commands(data: bytes) -> list[Command]:
             not values or len(values) % 6 or any(not -(2**23) <= v <= 2**23 - 1 for v in values)
         ):
             raise ConversionError(f"Invalid {name} Bézier controls at byte {start}")
+        polygon = validate_polygon(name, values, polygon)
         result.append(Command(name, tuple(values), start))
+    if polygon:
+        raise ConversionError("Unclosed polygon. Expected PM2")
     return result
 
 
 def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
     coordinates = Coordinates(page)
+    polygons = Polygons()
     strokes = []
     active = []
     position = (0.0, 0.0)
@@ -137,7 +144,9 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
 
     def move(target: Point):
         nonlocal position
-        if down and pens.selected:
+        if polygons.active:
+            polygons.move(target, down)
+        elif down and pens.selected:
             visible = clip_segment(position, target, coordinates.bounds)
             if visible is None:
                 finish()
@@ -157,15 +166,23 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
 
     for command in commands(data):
         name, values = command.name, command.values
+        if name in {"IN", "DF"}:
+            polygons = Polygons()
         if name == "IN":
             finish()
             coordinates = Coordinates(page)
             pens = Pens(pens.selected)
             position, absolute, down = (0.0, 0.0), True, False
         elif name in CONFIGURATION or name == "DF":
-            coordinates.configure(name, values)
+            polygons.configure(coordinates, name, values)
             if name == "DF":
                 absolute = True
+        elif name in POLYGON_COMMANDS:
+            finish()
+            position, down, items = polygons.command(
+                name, values, position, down, coordinates, pens.current(coordinates)
+            )
+            strokes.extend(items)
         elif name in PEN_COMMANDS:
             if name == "SP":
                 finish()
@@ -173,14 +190,20 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
         elif name == "CI":
             finish()
             radius, chord = values
-            if pens.selected:
+            if pens.selected or polygons.active:
+                if polygons.active:
+                    position = polygons.close(position, down)
                 previous = position
                 center = coordinates.user(position)
                 start = (center[0] + radius, center[1])
                 position = coordinates.physical(start)
+                if polygons.active:
+                    polygons.move(position, False)
                 previous_down, down = down, True
                 for point in circular_arc(start, center, 360, chord):
                     move(coordinates.physical(point))
+                if polygons.active:
+                    polygons.close(position, True)
                 finish()
                 position, down = previous, previous_down
         elif name in {"AA", "AR"}:
@@ -194,7 +217,7 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
             end = resolve(u, v, name == "RT")
             start = coordinates.user(position)
             kind = three_point_kind(start, via, end)
-            if kind == "line" or not down or not pens.selected:
+            if kind == "line" or (not polygons.active and (not down or not pens.selected)):
                 move(coordinates.physical(end))
             elif kind == "rays":
                 target = coordinates.physical(end)
@@ -224,6 +247,7 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
                 down = True
                 if (
                     pens.selected
+                    and not polygons.active
                     and not active
                     and not values
                     and clip_segment(position, position, coordinates.bounds)
@@ -235,15 +259,42 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
     return Drawing(strokes, page).require_ink()
 
 
-def write_hpgl(drawing: Drawing) -> bytes:
-    pens = PenWriter(drawing.require_ink().traces)
+def _pairs(stroke):
+    for point in stroke:
+        if any(not math.isfinite(v) or abs(v * UNITS_PER_MM) > MAX_COORDINATE for v in point):
+            raise ConversionError("Drawing exceeds the HPGL coordinate range")
+        yield ",".join(str(round(v * UNITS_PER_MM)) for v in point)
+
+
+def write_hpgl(drawing: Drawing, *, hatch_spacing_mm: float | None = None) -> bytes:
+    items = drawing.require_ink().items
+    if hatch_spacing_mm is not None:
+        if not math.isfinite(hatch_spacing_mm) or hatch_spacing_mm < 1 / UNITS_PER_MM:
+            raise ConversionError("Hatch spacing must be at least 0.025 mm")
+        items = [
+            trace
+            for item in items
+            for trace in (hatch(item, hatch_spacing_mm) if isinstance(item, Fill) else [item])
+        ]
+        if not items:
+            raise ConversionError("No hatch lines intersect the drawing. Reduce hatch spacing")
+    pens = PenWriter(items)
     output = ["IN;", f"NP{pens.size};" if pens.size > 2 else "", "SP1;PA;"]
-    for trace in drawing.traces:
-        output.append(pens.select(trace.pen))
-        points = []
-        for point in trace.points:
-            if any(not math.isfinite(v) or abs(v * UNITS_PER_MM) > MAX_COORDINATE for v in point):
-                raise ConversionError("Drawing exceeds the HPGL coordinate range")
-            points.append(",".join(str(round(v * UNITS_PER_MM)) for v in point))
-        output.append(f"PU{points[0]};PD{','.join(points[1:])};PU;")
+    for item in items:
+        output.append(pens.select(item.pen))
+        if isinstance(item, Fill):
+            for i, ring in enumerate(item.contours):
+                points = list(_pairs(ring))
+                if points[-1] != points[0]:
+                    points.append(points[0])
+                if i:
+                    output.append("PM1;")
+                output.append(f"PU{points[0]};")
+                if not i:
+                    output.append("PM0;")
+                output.append(f"PD{','.join(points[1:])};")
+            output.append("PM2;FP1;" if item.rule == "nonzero" else "PM2;FP0;")
+        else:
+            points = list(_pairs(item.points))
+            output.append(f"PU{points[0]};PD{','.join(points[1:])};PU;")
     return ("".join(output) + "SP0;\n").encode("ascii")

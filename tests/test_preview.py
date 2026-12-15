@@ -13,6 +13,18 @@ pytestmark = pytest.mark.preview
 Image = pytest.importorskip("PIL.Image")
 
 
+@pytest.mark.parametrize("rule,hole", [("evenodd", True), ("nonzero", False)])
+def test_compound_fill_holes_in_both_renderers(rule, hole):
+    svg = svg_document(
+        f'<path fill="#008080" stroke="none" fill-rule="{rule}" d="M1 1H9V9H1Z M3 3H7V7H3Z"/>'
+    )
+    plot = svg_to_hpgl(svg)
+    for png in (render_svg(svg, dpi=254), render_hpgl(plot, dpi=254, page_size_mm=(20, 10))):
+        image = Image.open(BytesIO(png))
+        assert image.getpixel((20, 50)) == (0, 128, 128)
+        assert image.getpixel((50, 50)) == ((255, 255, 255) if hole else (0, 128, 128))
+
+
 def test_pen_colors_and_widths_have_physical_extent():
     data = b"SP2;PW2;PU40,40;PD80,40;PU;SP5;PW1;PU360,40;PD400,40;"
     for png in (render_hpgl(data, dpi=254), render_svg(hpgl_to_svg(data), dpi=254)):

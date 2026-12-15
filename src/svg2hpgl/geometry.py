@@ -28,6 +28,13 @@ class Trace:
     pen: Pen
 
 
+@dataclass(frozen=True)
+class Fill:
+    contours: tuple[Stroke, ...]
+    pen: Pen
+    rule: str = "nonzero"
+
+
 def number(value: float) -> str:
     return format(0.0 if abs(value) < 1e-12 else value, ".12g")
 
@@ -64,17 +71,27 @@ class Frame:
 
 @dataclass
 class Drawing:
-    traces: list[Trace]
+    items: list[Trace | Fill]
     page: Frame | None = None
 
     @property
     def strokes(self) -> list[Stroke]:
-        return [trace.points for trace in self.traces]
+        return [item.points for item in self.items if isinstance(item, Trace)]
 
     def require_ink(self) -> "Drawing":
-        if not self.traces:
+        if not self.items:
             raise ConversionError("Input contains no drawable geometry")
         return self
 
     def ink_frame(self) -> Frame:
-        return Frame.ink((x, y, t.pen.width) for t in self.traces for x, y in t.points)
+        def points():
+            for item in self.items:
+                if isinstance(item, Fill):
+                    for ring in item.contours:
+                        for x, y in ring:
+                            yield x, y, 0
+                else:
+                    for x, y in item.points:
+                        yield x, y, item.pen.width
+
+        return Frame.ink(points())
