@@ -9,7 +9,7 @@ import pyclipper as pc
 from .coordinates import clip_segment
 from .curves import circular_arc
 from .errors import ConversionError, UnsupportedFeatureError
-from .geometry import UNITS_PER_MM, Fill, Trace
+from .geometry import UNITS_PER_MM, Fill, Trace, check_point
 
 RECTANGLES = {"EA", "ER", "RA", "RR"}
 POLYGON_COMMANDS = {"PM", "FP", "EP", "FT", "WG", "EW", *RECTANGLES}
@@ -72,7 +72,15 @@ def _rule(fill):
     return pc.PFT_EVENODD if fill.rule == "evenodd" else pc.PFT_NONZERO
 
 
+def _check_contours(fill):
+    # Validate physical coordinates before scaling to Clipper's fixed-width integers.
+    for ring in fill.contours:
+        for point in ring:
+            check_point(point)
+
+
 def clipped_fill(fill, bounds):
+    _check_contours(fill)
     if not bounds:
         return fill
     x0, y0, x1, y1 = (v / UNITS_PER_MM for v in bounds)
@@ -80,6 +88,8 @@ def clipped_fill(fill, bounds):
         return None
     if all(x0 <= x <= x1 and y0 <= y <= y1 for ring in fill.contours for x, y in ring):
         return fill
+    check_point((x0, y0))
+    check_point((x1, y1))
     clip = pc.Pyclipper()
     try:
         clip.AddPaths(_integer(fill.contours), pc.PT_SUBJECT, True)
@@ -94,6 +104,7 @@ def hatch(fill, spacing, angle=0):
     """Intersect equally spaced parallel lines with the entire compound path."""
     if not math.isfinite(spacing) or spacing < 1 / UNITS_PER_MM:
         raise ConversionError("Hatch spacing must be at least 0.025 mm")
+    _check_contours(fill)
     theta = math.radians(angle)
     c, s = math.cos(theta), math.sin(theta)
     along, across = zip(

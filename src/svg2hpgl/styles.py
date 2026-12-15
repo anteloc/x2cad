@@ -10,6 +10,11 @@ from .errors import ConversionError, UnsupportedFeatureError
 INITIAL = {
     "fill": "black",
     "fill-rule": "nonzero",
+    "font-family": "sans-serif",
+    "font-size": "16",
+    "font-weight": "normal",
+    "font-style": "normal",
+    "text-anchor": "start",
     "stroke": "none",
     "stroke-width": "1",
     "color": "black",

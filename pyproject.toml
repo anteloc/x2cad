@@ -11,10 +11,12 @@ requires-python = ">=3.13"
 dependencies = [
     "cssselect2>=0.8,<1",
     "defusedxml>=0.7.1,<1",
+    "font-roboto==0.0.1",
     "fonttools>=4.50,<5",
     "pyclipper>=1.4,<2",
     "svgelements>=1.9.6,<2",
     "tinycss2>=1.4,<2",
+    "uharfbuzz>=0.50,<1",
 ]
 
 [project.scripts]

@@ -13,6 +13,18 @@ pytestmark = pytest.mark.preview
 Image = pytest.importorskip("PIL.Image")
 
 
+def test_hpgl_label_preview_respects_window_and_matches_export():
+    data = b"SP5;SI.5,.5;PU40,80;IW0,0,400,400;LBOOO\x03;"
+    page = (20, 10)
+    before = render_hpgl(data, page_size_mm=page, dpi=254)
+    after = render_svg(hpgl_to_svg(data, page_size_mm=page), dpi=254)
+    for png in (before, after):
+        image = Image.open(BytesIO(png))
+        assert image.getpixel((35, 55)) == (255, 255, 255)
+        assert image.crop((100, 0, 200, 100)).getextrema()[0] == (255, 255)
+        assert image.crop((10, 20, 60, 90)).getextrema()[0][0] == 0
+
+
 @pytest.mark.parametrize("rule,hole", [("evenodd", True), ("nonzero", False)])
 def test_compound_fill_holes_in_both_renderers(rule, hole):
     svg = svg_document(
@@ -189,6 +201,8 @@ def test_miters_longer_than_five_pen_widths_are_beveled():
         ("camera.hgl", (90, 60), 254),
         ("compass.svg", (80, 80), 254),
         ("pens.svg", (70, 40), 254),
+        ("ticket.svg", (90, 45), 254),
+        ("labels.hgl", (90, 45), 254),
         ("alpine-lake.hgl", (100, 60), 254),
     ],
 )

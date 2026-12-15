@@ -15,6 +15,7 @@ from .curves import bezier_points, svg_arc_points
 from .errors import ConversionError, UnsupportedFeatureError
 from .geometry import BLACK, MITER_LIMIT, PEN_WIDTH_MM, Drawing, Fill, Frame, Pen, Trace, number
 from .styles import INITIAL, computed_style, opaque, stroke_attributes, stylesheet
+from .typography import svg_run
 
 SVG_NS = "http://www.w3.org/2000/svg"
 _XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
@@ -43,8 +44,11 @@ _GEOMETRY = {
     "circle": {"cx", "cy", "r"},
     "ellipse": {"cx", "cy", "rx", "ry"},
     "path": {"d"},
+    "text": {"x", "y", "dx", "dy"},
 }
 _LENGTH_ATTRS = {
+    "dx",
+    "dy",
     "x",
     "y",
     "width",
@@ -207,6 +211,87 @@ def _apply_paint(element: ET.Element, tag: str, style: dict[str, str], label: st
     return True
 
 
+def _text_group(node, element, style, matcher):
+    """Place shaped runs in chunks. Absolute tspan positions start a new chunk."""
+    namespace = element.tag.removesuffix("text")
+    group = ET.Element(namespace + "g")
+    if "transform" in element.attrib:
+        group.set("transform", element.get("transform"))
+    x = float(element.get("x", "0")) + float(element.get("dx", "0"))
+    y = float(element.get("y", "0")) + float(element.get("dy", "0"))
+    anchor = style["text-anchor"]
+    start = x
+    pending = []
+    has_text = False
+    space = 0
+
+    def flush():
+        nonlocal has_text, space
+        if anchor not in {"start", "middle", "end"}:
+            raise UnsupportedFeatureError("Invalid SVG text-anchor")
+        shift = (x - start) * {"start": 0, "middle": 0.5, "end": 1}[anchor]
+        for path, left, baseline in pending:
+            path.set("transform", f"translate({number(left - shift)} {number(baseline)})")
+            group.append(path)
+        pending.clear()
+        has_text, space = False, 0
+
+    def length(raw):
+        return length_mm(raw) * 96 / 25.4
+
+    def run(text, paint):
+        nonlocal x, has_text, space
+        if not text:
+            return
+        size = length(paint["font-size"])
+        text = re.sub(r"[ \t\r\n]+", " ", text)
+        # Defer a trailing space until more text arrives in this anchored chunk.
+        if not has_text or space:
+            text = text.lstrip(" ")
+        if text == " ":
+            space = svg_run(" ", size, paint)[1]
+            return
+        if not text:
+            return
+        x += space
+        space = svg_run(" ", size, paint)[1] if text.endswith(" ") else 0
+        has_text = True
+        data, advance = svg_run(text.rstrip(" "), size, paint)
+        if data:
+            path = ET.Element(namespace + "path", d=data)
+            if _apply_paint(path, "path", paint, "<text>"):
+                pending.append((path, x, y))
+        x += advance
+
+    source = node.etree_element
+    run(source.text, style)
+    for child in node.iter_children():
+        span = child.etree_element
+        if span.tag != namespace + "tspan" or len(span):
+            raise UnsupportedFeatureError("Only simple <tspan> children are supported in SVG text")
+        for attr in span.attrib:
+            if attr not in INITIAL and attr not in {"class", "id", "style", "x", "y", "dx", "dy"}:
+                raise UnsupportedFeatureError(f"Unsupported tspan attribute {attr}")
+        paint = computed_style(child, matcher, style)
+        if paint["display"] != "none":
+            if not opaque(paint, "opacity", "<tspan>"):
+                paint["visibility"] = "hidden"
+            if "x" in span.attrib or "y" in span.attrib:
+                flush()
+                if "x" in span.attrib:
+                    x = length(span.get("x"))
+                if "y" in span.attrib:
+                    y = length(span.get("y"))
+                anchor = paint["text-anchor"]
+                start = x
+            x += length(span.get("dx", "0"))
+            y += length(span.get("dy", "0"))
+            run(span.text, paint)
+        run(span.tail, style)
+    flush()
+    return group
+
+
 def _index_ids(root: ET.Element) -> dict[str, ET.Element]:
     targets = {}
     for source in root.iter():
@@ -285,6 +370,8 @@ def prepare_svg(text: str) -> tuple[ET.Element, Frame]:
         if not _normalize_geometry(element, tag, label):
             return None
         ancestors = (*ancestors, source)
+        if tag == "text":
+            return _text_group(node, element, style, matcher)
         if tag == "use":
             target = _use_target(source, targets)
             # Start a new selector scope while inheriting paint from this instance.

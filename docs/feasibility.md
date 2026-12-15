@@ -14,7 +14,7 @@ working conversion, rendering, state, validation, and CLI changes. The specifica
 references were the repository's [SVG skill](../.agents/skills/svg/SKILL.md) and
 [HP-GL/2 skill](../.agents/skills/hpgl2/SKILL.md), including their coordinate,
 path, basic-shape, document structure, styling, initialization, pen movement,
-scaling and windowing references.
+scaling, windowing, painting, polygon and text references.
 
 ## Supported profile
 
@@ -23,8 +23,10 @@ scaling and windowing references.
 | SVG geometry | `line`, `polyline`, `polygon`, `rect`, rounded corners, `circle`, `ellipse`, `path` with `M/L/H/V/Z/A/C/S/Q/T` and relative forms | Exact curve primitives in the output |
 | Coordinates | Absolute lengths, physical dimensions, root `viewBox`, aspect-ratio meet/none, affine/group transforms | Percentage lengths, nested viewports, slice/clipping |
 | Painting | Opaque solid strokes, compound fills and holes, presentation attributes, embedded and inline CSS, inheritance, visibility and `currentColor` | Gradients, partial transparency, dashes, markers, masks, filters, CSS at-rules |
-| Structure | Root SVG, groups, `defs`, local `use` of shapes, groups and other instances, descriptive metadata, legacy `baseProfile` | Symbol viewports, external references, text, raster images, scripts |
-| HPGL | `IN`, `DF`, `SP0`/`SP1`, `PA`, `PR`, `PU`, `PD`, `CI`, `AA`, `AR`, `AT`, `RT`, `BZ`, `BR` with case-insensitive commands, optional semicolons, sign separators and real input coordinates | Device setup such as `PS`, labels, encoded polylines, PCL wrappers |
+| Structure | Root SVG, groups, `defs`, local `use` of shapes, groups and other instances, descriptive metadata, legacy `baseProfile` | Symbol viewports, external references, raster images, scripts |
+| SVG text | Left-to-right `text` and simple `tspan` runs, anchors, sizes and styles outlined in Roboto | Original font families, editable text, complex layout, text on a path |
+| HPGL | `IN`, `DF`, `SP`, `PA`, `PR`, `PU`, `PD`, `CI`, `AA`, `AR`, `AT`, `RT`, `BZ`, `BR` with case-insensitive commands, optional semicolons, sign separators and real input coordinates | Device setup such as `PS`, encoded polylines, PCL wrappers |
+| HPGL labels | ASCII `LB`, `DT`, `SI`, `SR`, `DI`, `DR`, `LO`, `CP`, `ES` and `SL` with fixed-cell Roboto outlines | Device fonts, alternative encodings, vertical text paths |
 | Areas | `PM`, `FP`, `EP`, `EA`, `ER`, `RA`, `RR`, `EW`, `WG`, `FT1`–`FT4`, solid SVG fills and optional hatch output | Raster patterns, shading and custom anchors |
 | Pens | `SP`, `NP`, `PC`, `PW`, `WU`, RGB and metric or relative widths | Physical pen replacement and device-specific palettes |
 | HPGL coordinates | `IP`, `IR`, all three `SC` types, `IW` centerline clipping, `RO` quarter turns and explicit page bounds | Device hard margins, PCL picture-frame setup, clipping the full pen footprint |
@@ -39,7 +41,7 @@ keeping the scaling points, orientation and pen state. Pen 0 is transparent.
 
 ## Measured results
 
-On Apple Silicon macOS with CPython 3.13.9, all 212 core tests and 72 preview
+On Apple Silicon macOS with CPython 3.13.9, all 232 core tests and 76 preview
 tests passed, including independent renders with GNU hp2xx 3.4.4 and librsvg 2.62.0. The built
 wheel also worked outside the checkout in two clean environments, one with
 the preview extra and one with only the core dependencies.
@@ -76,12 +78,14 @@ combination. No physical plotter was tested.
 | GNU hp2xx 3.4.4 | The generated HPGL rendered at the expected physical scale. PBM includes pen padding and byte-aligned rows. Long filenames triggered a failure on macOS. | Run in true-size mode with short filenames in a temporary directory for the independent reference test. |
 
 The HPGL converter and renderer share tokenization, coordinate configuration,
-chord counts, three-point degeneracy handling and polygon processing. They interpret pen movement,
+chord counts, three-point degeneracy handling, pens, polygons and label placement.
+They interpret pen movement,
 evaluate curves and clip line segments separately. Eight [hp2xx comparisons](scaling.md)
 check the shared configuration logic. The SVG converter and renderer share validation, style resolution
-and reference expansion. Then svgelements and CairoSVG interpret geometry
+and reference expansion, including text outlines. Then svgelements and CairoSVG interpret geometry
 separately. To catch errors in those shared steps, the [compass test](svg-reuse.md)
 compares a librsvg render of the untouched SVG with the generated HPGL.
+The [ticket test](text.md#verification) separately checks text placement against librsvg.
 Hand-derived coordinates and hp2xx supply additional checks. The [interoperability study](interoperability.md)
 adds six original files produced by Cairo, Chiplotle3 and vpype.
 
@@ -111,15 +115,17 @@ may change antialiasing without changing geometric correctness.
 
 ## Effort and roadmap
 
-The most time-consuming surprises were permissive library behavior and
-physical framing. The [first interoperability stage](interoperability.md),
-[curve stage](curves.md), [SVG references and styling stage](svg-reuse.md)
-[HPGL scaling and windowing stage](scaling.md) [pen support](../README.md#pens-and-color) and
-[solid fills and hatching](../README.md#solid-fills-and-hatching) are complete.
+All eight stages of the generic raw HP-GL/2 feasibility plan are complete.
+Physical framing, library defaults and font substitution needed the most
+cross-checking. The deferred features above require separate validation.
 
-| Next increment | Expected relative effort | Evidence needed before expansion |
+| Stage | Delivered | Example or evidence |
 | --- | --- | --- |
-| Text | Large | Font policy, glyph metrics and placement |
-
-Continue red–green–refactor for each increment. Extend both the feature matrix and
-independent validation corpus before advertising a new capability.
+| 1 | Bidirectional line conversion and raster comparisons | [Before and after](../artifacts/forward/side-by-side.png) |
+| 2 | External exporter fixtures | [Interoperability results](interoperability.md) |
+| 3 | Curves, circles and rounded corners | [Error bounds](curves.md) |
+| 4 | Local SVG references and CSS | [Compass](svg-reuse.md) |
+| 5 | HPGL scaling, windowing and rotation | [Lake and reference checks](scaling.md) |
+| 6 | Indexed color and pen widths | [Pen comparison](../artifacts/pens.png) |
+| 7 | Polygon fills, holes and optional hatching | [Record comparison](../artifacts/record.png) |
+| 8 | SVG text and ASCII HPGL labels | [Font policy and ticket comparisons](text.md) |

@@ -13,7 +13,8 @@ from .coordinates import (
 )
 from .curves import TOLERANCE_MM, bezier_points, circular_arc, three_point_arc, three_point_kind
 from .errors import ConversionError, UnsupportedFeatureError
-from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing, Fill, Frame, Point, Trace
+from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing, Fill, Frame, Point, Trace, check_point
+from .labels import LABEL_COMMANDS, Labels, terminator, validate_label
 from .pens import PEN_COMMANDS, Pens, PenWriter, validate_pen
 from .polygons import POLYGON_COMMANDS, Polygons, hatch, validate_polygon
 
@@ -21,6 +22,8 @@ _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
 _COMMAND = re.compile(r"[a-zA-Z]{2}")
 _ARC_PARAMETERS = {"CI": 1, "AA": 3, "AR": 3, "AT": 4, "RT": 4}
 _SUPPORTED = {
+    "DT",
+    *LABEL_COMMANDS,
     "IN",
     "DF",
     *PEN_COMMANDS,
@@ -41,6 +44,7 @@ class Command:
     name: str
     values: tuple[float, ...]
     offset: int
+    text: str = ""
 
 
 def commands(data: bytes) -> list[Command]:
@@ -52,6 +56,7 @@ def commands(data: bytes) -> list[Command]:
         raise ConversionError("The supported HPGL profile requires ASCII input") from exc
     result = []
     polygon = False
+    end_label, print_end = "\x03", False
     pos = 0
     while pos < len(text):
         if text[pos] in " \t\r\n;":
@@ -65,6 +70,23 @@ def commands(data: bytes) -> list[Command]:
         if name not in _SUPPORTED:
             raise UnsupportedFeatureError(f"Unsupported HPGL command {name} at byte {pos}")
         pos = match.end()
+        if name in {"IN", "DF"}:
+            end_label, print_end = "\x03", False
+        if name in {"DT", "LB"}:
+            if polygon:
+                raise ConversionError(f"{name} is invalid inside polygon mode")
+            if name == "DT":
+                end_label, print_end, pos = terminator(text, pos)
+            else:
+                end = text.find(end_label, pos)
+                if end < 0:
+                    raise ConversionError(f"Unterminated LB at byte {start}")
+                payload = text[pos:end]
+                if print_end and (end_label.isprintable() or end_label in "\n\r\b\t"):
+                    payload += end_label
+                result.append(Command(name, (), start, payload))
+                pos = end + 1
+            continue
         values = []
         comma = False
         while pos < len(text) and text[pos] != ";" and not text[pos].isalpha():
@@ -96,6 +118,8 @@ def commands(data: bytes) -> list[Command]:
             validate_configuration(name, values, start)
         if name in PEN_COMMANDS:
             validate_pen(name, values, start)
+        if name in LABEL_COMMANDS:
+            validate_label(name, values)
         if name in {"PA", "PR", "PU", "PD"} and len(values) % 2:
             raise ConversionError(f"Unpaired coordinate in {name} at byte {start}")
         if name in _ARC_PARAMETERS:
@@ -120,6 +144,7 @@ def commands(data: bytes) -> list[Command]:
 def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
     coordinates = Coordinates(page)
     polygons = Polygons()
+    labels = Labels()
     strokes = []
     active = []
     position = (0.0, 0.0)
@@ -166,6 +191,7 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
 
     for command in commands(data):
         name, values = command.name, command.values
+        labels.observe(name, values)
         if name in {"IN", "DF"}:
             polygons = Polygons()
         if name == "IN":
@@ -177,6 +203,13 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
             polygons.configure(coordinates, name, values)
             if name == "DF":
                 absolute = True
+        elif name in LABEL_COMMANDS:
+            if name in {"LB", "CP"}:
+                finish()
+            position, items = labels.command(
+                command, position, coordinates, pens.current(coordinates)
+            )
+            strokes.extend(items)
         elif name in POLYGON_COMMANDS:
             finish()
             position, down, items = polygons.command(
@@ -261,8 +294,7 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
 
 def _pairs(stroke):
     for point in stroke:
-        if any(not math.isfinite(v) or abs(v * UNITS_PER_MM) > MAX_COORDINATE for v in point):
-            raise ConversionError("Drawing exceeds the HPGL coordinate range")
+        check_point(point)
         yield ",".join(str(round(v * UNITS_PER_MM)) for v in point)
 
 

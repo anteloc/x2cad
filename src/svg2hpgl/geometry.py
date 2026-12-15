@@ -15,6 +15,11 @@ UNITS_PER_MM = 40
 MAX_COORDINATE = 2**30 - 1
 
 
+def check_point(point: Point, *, scale: float = UNITS_PER_MM) -> None:
+    if any(not math.isfinite(v) or abs(v * scale) > MAX_COORDINATE for v in point):
+        raise ConversionError("Drawing exceeds the HPGL coordinate range")
+
+
 @dataclass(frozen=True)
 class Pen:
     rgb: RGB = BLACK

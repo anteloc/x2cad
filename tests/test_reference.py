@@ -3,13 +3,50 @@
 import os
 import shutil
 import subprocess
+from xml.sax.saxutils import escape
 
+import font_roboto
 import pytest
 
 from svg2hpgl import hpgl_to_svg, svg_to_hpgl
 from svg2hpgl.preview import render_hpgl
 
 pytestmark = [pytest.mark.preview, pytest.mark.reference]
+
+
+def test_ticket_type_matches_independent_font_layout(fixtures, tmp_path):
+    executable = shutil.which("rsvg-convert")
+    if not executable:
+        pytest.skip("rsvg-convert is required for the independent SVG test")
+    Image = pytest.importorskip("PIL.Image")
+    source = fixtures.parents[1] / "examples/ticket.svg"
+    expected, actual = tmp_path / "source.png", tmp_path / "plot.png"
+    # Explicit fontconfig selection prevents CoreText falling back to a system font.
+    config = tmp_path / "fonts.conf"
+    config.write_text(
+        f"<fontconfig><dir>{escape(font_roboto.font_directory)}</dir>"
+        f"<cachedir>{escape(str(tmp_path))}</cachedir></fontconfig>"
+    )
+    subprocess.run(
+        [executable, "-d", "254", "-p", "254", "-b", "white", "-o", expected, source],
+        env=dict(os.environ, FONTCONFIG_FILE=str(config), PANGOCAIRO_BACKEND="fc"),
+        check=True,
+    )
+    plot = svg_to_hpgl(source.read_text())
+    actual.write_bytes(render_hpgl(plot, dpi=254, page_size_mm=(90, 45)))
+    masks = []
+    for png in (expected, actual):
+        with Image.open(png) as image:
+            masks.append(image.convert("L").point(lambda k: 255 if k < 100 else 0))
+    for area in [
+        (210, 50, 500, 130),
+        (70, 160, 287, 278),
+        (370, 155, 650, 282),
+        (80, 320, 350, 380),
+    ]:
+        before, after = (mask.crop(area).getbbox() for mask in masks)
+        assert before and after
+        assert after == pytest.approx(before, abs=2)
 
 
 def test_original_compass_matches_converted_plot(fixtures, tmp_path):

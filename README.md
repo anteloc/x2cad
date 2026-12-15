@@ -4,8 +4,9 @@ Convert drawings between SVG and raw HP-GL/2, preserving
 physical size. Optional PNG previews let you inspect either format and compare
 the drawing before and after conversion.
 
-The prototype supports opaque color strokes, including circular arcs,
-ellipses, Bézier curves and [repeated SVG elements styled with CSS](docs/svg-reuse.md).
+The converter supports curves, [repeated SVG elements styled with CSS](docs/svg-reuse.md),
+[colored pens](#pens-and-color), [filled shapes and hatching](#solid-fills-and-hatching)
+and [outlined text](docs/text.md).
 See the [feature matrix and measured results](docs/feasibility.md) and
 [tested exports from Cairo, Chiplotle3 and vpype](docs/interoperability.md).
 
@@ -46,10 +47,10 @@ paths including `A`, `C`, `S`, `Q`, `T` and their relative forms. Groups and
 affine transforms are supported. A local `<use href="#id">` can repeat a shape,
 group or another instance. Embedded stylesheets and inline styles control
 paint and visibility. See the [compass example](examples/compass.svg) and
-[its plotted output](artifacts/reuse/compass.png). Text, dashed strokes,
+[its plotted output](artifacts/reuse/compass.png). Dashed strokes,
 symbol viewports, SVG clipping paths and external references remain unsupported.
 
-HPGL input accepts `IN`, `DF`, `SP0`/`SP1`, `PA`, `PR`, `PU`, `PD`, circles (`CI`),
+HPGL input accepts `IN`, `DF`, `SP`, `PA`, `PR`, `PU`, `PD`, circles (`CI`),
 center and three-point arcs (`AA`, `AR`, `AT`, `RT`) and cubic Béziers (`BZ`, `BR`).
 The [scaling and windowing guide](docs/scaling.md) covers scaling points
 (`IP`, `IR`), user units (`SC`), clipping (`IW`) and page rotation (`RO`).
@@ -62,8 +63,9 @@ vertices to integer coordinates, adding at most 0.0125 mm per axis. Incoming
 HPGL circles and arcs follow their specified chord angle (5° by default).
 See [curve accuracy and examples](docs/curves.md) for the combined error bound.
 
-Without a page size, HPGL-to-SVG fits visible ink at its original physical scale
-with half a pen width of padding. Supply `--page-size-mm` to keep margins and clip
+Without a page size, HPGL-to-SVG fits visible ink at its original physical scale.
+Bounds include the filled areas and half the width of each stroke on either
+side of its centerline. Supply `--page-size-mm` to keep margins and clip
 to the page. A nonzero rotation, percentage scaling points or a scale that relies
 on the default page corners requires a page size. Use the same dimensions for
 conversion and preview. Reconstructed SVG strokes default to 0.35 mm with a miter limit of 5.
@@ -113,6 +115,17 @@ HPGL import supports polygon outlines (`EP`), rectangles (`EA`, `ER`, `RA`,
 Both conversion and preview use Clipper for area intersections. The output
 stores hatch marks as strokes. Gradients, transparency and raster patterns
 remain outside the supported profile.
+
+## Text and labels
+
+The converter turns SVG `<text>` and simple `<tspan>` elements into plotted
+outlines. In the other direction, it turns ASCII HPGL `LB` labels into filled
+SVG paths. Both use the packaged Roboto fonts regardless of the requested
+family or device font. Keep the original file to edit the wording.
+
+Try the [ticket in SVG](examples/ticket.svg) or [HPGL](examples/labels.hgl).
+The [text guide](docs/text.md) shows both comparisons and explains sizing,
+anchoring, rotation and font substitution.
 
 ## Render and compare
 

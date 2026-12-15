@@ -16,6 +16,7 @@ from .errors import ConversionError, PreviewError
 from .geometry import MITER_LIMIT, UNITS_PER_MM, Drawing, Fill, Frame, Pen, Trace
 from .hpgl import commands
 from .io import atomic_write
+from .labels import LABEL_COMMANDS, Labels
 from .pens import PEN_COMMANDS, Pens
 from .polygons import POLYGON_COMMANDS, Polygons
 from .svg import prepare_svg
@@ -332,9 +333,23 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
     plotter = ProfilePlotter(recorder)
     plotter.set_current_pen(0)
     interpreter = ProfileInterpreter(plotter)
+    labels = Labels()
     # Pass validated tokens directly. ezdxf's tokenizer misses sign separators.
     for command in validated:
-        if command.name in POLYGON_COMMANDS:
+        labels.observe(command.name, command.values)
+        if command.name in LABEL_COMMANDS:
+            plotter = interpreter.plotter
+            if command.name in {"LB", "CP"}:
+                recorder.finish_stroke(plotter.properties)
+            position, items = labels.command(
+                command,
+                tuple(plotter.page_location),
+                plotter.page,
+                plotter.pens.current(plotter.page),
+            )
+            plotter.move_to_abs(Vec2(plotter.page.user(position)))
+            recorder.items.extend(items)
+        elif command.name in POLYGON_COMMANDS:
             interpreter.plotter.polygon_command(command.name, command.values)
         elif command.name in PEN_COMMANDS:
             if command.name == "SP":
