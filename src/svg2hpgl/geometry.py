@@ -40,6 +40,15 @@ class Fill:
     rule: str = "nonzero"
 
 
+def segments_cross(a, b, c, d) -> bool:
+    """Whether segments a-b and c-d cross at a point inside both. Touching does not count."""
+
+    def turn(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    return turn(a, b, c) * turn(a, b, d) < 0 and turn(c, d, a) * turn(c, d, b) < 0
+
+
 def number(value: float) -> str:
     return format(0.0 if abs(value) < 1e-12 else value, ".12g")
 

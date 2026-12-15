@@ -30,7 +30,25 @@ wrote name.hgl
 page 120 × 80 mm; ink x 4.8–116.2, y 3.4–75.2 mm
 WARNING: ink extends 6.2 mm past the right edge
 ```
-A `WARNING` means the renderer clips the ink outside the page. Move or shrink the shapes. Ink bounds include half of each pen width, so a line exactly on the page edge also warns.
+A `WARNING` about ink past an edge means the renderer clips the ink outside the page. Move or shrink the shapes. Ink bounds include half of each pen width, so a line exactly on the page edge also warns.
+
+The summary also checks the drawing the way a reviewer would, and each warning names the sections involved by their ids, with a sheet position to look at on the grid preview:
+
+```text
+WARNING: text "M20" in detail-dims is crossed by lines of detail at x 114.2, y 95.0 mm
+WARNING: text "40" in frame-numbers overlaps "39" in frame-numbers at x 255.7, y 140.8 mm
+WARNING: leaders cross in front-balloons at x 50.0, y 45.0 mm
+WARNING: 28 texts in data-table are below 1.8 mm high (smallest 1.5 mm)
+```
+
+| Warning | Fix |
+| --- | --- |
+| Text crossed by lines | Move the text, or the line, such as a center line or hatching, so no line runs through it. With the drafting module, offset the dimension or set `at=`. |
+| Text overlaps text | Move one of them, or make them smaller. |
+| Leaders or dimension lines cross | Reorder the balloons or targets, or move a dimension further out. |
+| Text below 1.8 mm | Make it 1.8 mm or larger, the smallest lettering that ISO 3098 allows on A4 and A3. |
+
+Fix the warnings that matter, then draw again. Dimension text above its own dimension line, numbers inside their balloons, and table text inside its cells do not warn. After 20 warnings, the rest are only counted.
 
 ## Coordinates
 

@@ -161,8 +161,10 @@ plot.text((60, 6), "HOME SWEET HOME", size=5, anchor="center")
 
 `draw` runs the script and writes the HPGL, a PNG preview and a preview over
 a labeled millimeter grid. It also prints the ink bounds and warns about ink
-outside the page. Script errors print a normal traceback. Previews need the
-preview extra but not Cairo.
+outside the page. It also checks the drawing as a reviewer would. Text crossed
+by lines, overlapping text, crossing leaders or dimension lines, and text under
+1.8 mm are each reported with the sections involved and a position. Script
+errors print a normal traceback. Previews need the preview extra but not Cairo.
 
 ```sh
 uv run --extra preview svg2hpgl draw examples/house.py

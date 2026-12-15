@@ -18,7 +18,7 @@ front = d.View(plot, origin=(50, 215), scale=1)  # Model (0, 0) at sheet (50, 21
 front.linear((0, -8), (240, -13), -41, axis="x")  # Writes 240, the model distance
 ```
 
-Run `uv run --extra preview svg2hpgl draw name.py` and check the previews. [examples/drafting.py](../../../examples/drafting.py) is a complete A3 assembly drawing with a front view, a section, a detail, a parts list and a title block. See [its preview](../../../examples/drafting.png).
+Run `uv run --extra preview svg2hpgl draw name.py`. Check the previews, and fix the summary's drawing warnings: text crossed by lines, overlapping text, crossing leaders or dimension lines, and text under 1.8 mm. See the [hpgl-dsl skill](../hpgl-dsl/SKILL.md#the-loop). [examples/drafting.py](../../../examples/drafting.py) is a complete A3 assembly drawing with a front view, a section, a detail, a parts list and a title block. See [its preview](../../../examples/drafting.png).
 
 ## Units and conventions of the API
 

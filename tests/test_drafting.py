@@ -7,8 +7,7 @@ import pytest
 
 from svg2hpgl import ConversionError, Plot
 from svg2hpgl import drafting as d
-from svg2hpgl.drafting import _cross
-from svg2hpgl.geometry import Drawing, Frame, Trace
+from svg2hpgl.geometry import Drawing, Frame, Trace, segments_cross
 from svg2hpgl.hpgl import ENCODING, commands, read_hpgl
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
@@ -125,7 +124,7 @@ def test_balloon_leaders_never_cross_and_balloons_do_not_overlap():
     items = read_hpgl(part.plot.hpgl()).items
     leaders = [t.points for t in items if isinstance(t, Trace) and len(t.points) == 2]
     for (a, b), (c, e) in combinations(leaders, 2):
-        assert not _cross(a, b, c, e)
+        assert not segments_cross(a, b, c, e)
     with pytest.raises(ConversionError, match="rail"):
         part.balloons(items)
 

@@ -14,7 +14,7 @@ from itertools import combinations, pairwise
 
 from .dsl import CHARACTER_WIDTH, Plot
 from .errors import ConversionError
-from .geometry import Frame
+from .geometry import Frame, segments_cross
 
 THICK, THIN = 1, 2  # Default pens: visible outlines and frames; dimensions, symbols and text.
 LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"  # Zone letters skip I and O.
@@ -124,6 +124,7 @@ class View:
         roomy = length >= 2 * arrow + 1
         fits = _width(text, size) + 2 <= length if text_inside is None else text_inside
         _solid(plot, self.thin)
+        plot._annotation("dimension", a, b)
         if roomy:
             plot.line(a, b)
         else:
@@ -241,6 +242,7 @@ class View:
         T = self(target)
         _solid(self.plot, self.thin)
         self.plot.line(at, T)
+        self.plot._annotation("leader", at, T)
         if dot:
             self.plot.circle(T, 0.4, fill=True)
         else:
@@ -328,14 +330,16 @@ class View:
         while not untangled:  # Swapping crossing leaders shortens them, so this ends.
             untangled = True
             for i, j in combinations(range(len(owner)), 2):
-                if _cross(centers[i], targets[owner[i]], centers[j], targets[owner[j]]):
+                if segments_cross(centers[i], targets[owner[i]], centers[j], targets[owner[j]]):
                     owner[i], owner[j] = owner[j], owner[i]
                     untangled = False
         _solid(self.plot, self.thin)
         for center, k in zip(centers, owner):
             target = targets[k]
             if math.dist(center, target) > r:
-                self.plot.line(_along(center, _unit(center, target), r), target)
+                start = _along(center, _unit(center, target), r)
+                self.plot.line(start, target)
+                self.plot._annotation("leader", start, target)
             self.plot.circle(target, 0.4, fill=True)  # The leader's dot on the part.
             self.plot.circle(center, r)
             self.plot.text(center, str(items[k][0]), size=self.size, anchor="center")
@@ -344,7 +348,7 @@ class View:
         """Model coordinate grid lines every `step` model mm over the ranges xs and ys,
         labeled with `names`, such as the X and Z body grid of vehicle drawings."""
         _solid(self.plot, self.thin if pen is None else pen)
-        size = 0.7 * self.size
+        size = 0.72 * self.size
         for k in range(math.ceil(xs[0] / step), math.floor(xs[1] / step) + 1):
             v = k * step
             self.plot.line(self(v, ys[0]), self(v, ys[1]))
@@ -415,13 +419,6 @@ class View:
         ]
         _solid(self.plot, self.thin)
         self.plot.line(A, *zig, B)
-
-
-def _cross(a, b, c, d) -> bool:
-    def turn(p, q, r):
-        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
-
-    return turn(a, b, c) * turn(a, b, d) < 0 and turn(c, d, a) * turn(c, d, b) < 0
 
 
 # Sheet-level parts
@@ -566,7 +563,7 @@ def title_block(
         x, top = x0 + c * cell_w, y0 + (rows - r) * cell_h
         if c:
             plot.line((x, top), (x, top - cell_h))
-        plot.text((x + 1.2, top - 1.0), label, size=0.65 * size, anchor="top-left")
+        plot.text((x + 1.2, top - 1.0), label, size=0.72 * size, anchor="top-left")
         if value is None:
             projection_symbol(
                 plot,

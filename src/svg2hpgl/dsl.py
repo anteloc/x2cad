@@ -8,6 +8,7 @@ import math
 
 from tinycss2.color3 import parse_color
 
+from .checks import Annotation, Label, warnings
 from .errors import ConversionError
 from .geometry import PEN_WIDTH_MM, UNITS_PER_MM, page_size
 from .hpgl import ENCODING, _pairs, commands, read_hpgl
@@ -109,6 +110,9 @@ class Plot:
         self._widths: dict[int, float] = {}
         self._dash = None  # (UL index, pattern length in line widths, scale) when not solid.
         self._patterns: set[int] = set()
+        self._section = None  # The id of the section being drawn, for the summary's checks.
+        self._labels: list[Label] = []
+        self._annotations: list[Annotation] = []
 
     def comment(self, text: str, *, id: str | None = None) -> None:
         """Start a section: a CO comment on its own line names the commands that follow.
@@ -125,6 +129,7 @@ class Plot:
         if key in self._ids:
             raise ConversionError(f"Section id {key!r} is already used. Pass a distinct id=")
         self._ids.add(key)
+        self._section = key
         newline = "" if self._body and self._body[-1].endswith("\n") else "\n"
         suffix = "" if id is None else f" {{#{id}}}"
         self._body.append(f'{newline}CO "{text}{suffix}";\n')
@@ -292,8 +297,18 @@ class Plot:
         if "0" in cell.split(","):
             raise ConversionError("text size is too small")
         theta = math.radians(angle)
-        direction = f"{_decimal(math.cos(theta))},{_decimal(math.sin(theta))}"
+        c, s = math.cos(theta), math.sin(theta)
+        column, row = divmod(ANCHORS[anchor] - 1, 3)
+        advance, size = CHARACTER_WIDTH * size, height * 10
+        shift = advance * len(string) * column / 2
+        corner = (at[0] - c * shift + s * size * row / 2, at[1] - s * shift - c * size * row / 2)
+        self._labels.append(Label(string, corner, (c, s), advance, size, self._section))
+        direction = f"{_decimal(c)},{_decimal(s)}"
         self._body.append(f"SI{cell};LO{ANCHORS[anchor]};DI{direction};PU{start};LB{string}\x03;")
+
+    def _annotation(self, kind: str, a, b) -> None:
+        """Record a leader or dimension line, which drawing modules add, for the checks."""
+        self._annotations.append(Annotation(kind, tuple(a), tuple(b), self._section))
 
     def _area(self, setup: str, fill_command: str, outline_command: str, fill, outline) -> None:
         if not fill and not outline:
@@ -332,4 +347,5 @@ class Plot:
         ):
             if overflow > 0.01:
                 lines.append(f"WARNING: ink extends {overflow:.1f} mm past the {edge} edge")
+        lines += warnings(self._labels, self._annotations, data)
         return "\n".join(lines)
