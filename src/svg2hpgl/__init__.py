@@ -1,5 +1,6 @@
 """Convert a deliberately small, documented subset of SVG and raw HP-GL/2."""
 
+from .dsl import Plot
 from .errors import ConversionError, PreviewError, UnsupportedFeatureError
 from .geometry import Frame
 from .hpgl import read_hpgl, write_hpgl
@@ -8,6 +9,7 @@ from .svg import read_svg, write_svg
 
 __all__ = [
     "ConversionError",
+    "Plot",
     "PreviewError",
     "UnsupportedFeatureError",
     "compare_files",

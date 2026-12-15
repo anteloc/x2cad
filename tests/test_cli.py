@@ -2,16 +2,7 @@ import subprocess
 import sys
 
 import pytest
-
-
-def run(*args, **kwargs):
-    return subprocess.run(
-        [sys.executable, "-m", "svg2hpgl", *map(str, args)],
-        capture_output=True,
-        text=True,
-        check=False,
-        **kwargs,
-    )
+from conftest import run
 
 
 def test_cli_both_directions(fixtures, tmp_path):

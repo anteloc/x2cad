@@ -1,6 +1,7 @@
 """Optional independent raster previews. Importing this module needs no extras."""
 
 import json
+import math
 import os
 import sys
 from dataclasses import asdict
@@ -428,21 +429,71 @@ def _hpgl_image(hpgl: bytes, frame: Frame | None, dpi: int):
         raise PreviewError(f"HPGL renderer failed: {exc}") from exc
 
 
+GRID_MARGINS = (48, 12, 16, 28)  # Left, top, right and bottom pixels around the page.
+
+
+def _grid(image, frame: Frame, dpi: int, spacing: float):
+    """Lay the drawing over a millimeter grid labeled in page coordinates (Y up)."""
+    if not math.isfinite(spacing) or spacing <= 0:
+        raise ConversionError("Grid spacing must be a positive number of millimeters")
+    Image, ImageChops, ImageDraw = _image_modules()
+    scale = dpi / 25.4
+    left, top, right, bottom = GRID_MARGINS
+    width, height = image.size
+    sheet = Image.new("RGB", (left + width + right, top + height + bottom), "white")
+    sheet.paste(image, (left, top))
+    grid = Image.new("RGB", sheet.size, "white")
+    draw = ImageDraw.Draw(grid)
+    every = max(1, math.ceil(40 / (spacing * scale)))  # Keep labels at least 40 px apart.
+    for axis, start, extent in ((0, frame.x, frame.width), (1, frame.y, frame.height)):
+        first, last = math.ceil(start / spacing), math.floor((start + extent) / spacing)
+        if last - first > 2000:
+            raise ConversionError("Too many grid lines. Increase the grid spacing")
+        for i in range(first, last + 1):
+            color = "#8fa6c8" if i % 5 == 0 else "#d3dcea"
+            offset = round((i * spacing - start) * scale)
+            if axis == 0:
+                x = left + max(0, min(offset, width - 1))
+                draw.line([(x, top), (x, top + height - 1)], fill=color)
+                position, anchor = (x, top + height + 6), "mt"
+            else:
+                y = top + max(0, min(height - offset, height - 1))
+                draw.line([(left, y), (left + width - 1, y)], fill=color)
+                position, anchor = (left - 6, y), "rm"
+            if i % every == 0:
+                draw.text(position, f"{i * spacing:g}", anchor=anchor, fill="#43596b", font_size=13)
+    draw.text((4, top + height + 6), "mm", fill="#43596b", font_size=13)
+    # Multiplying keeps the ink on top while the grid shows through white paper.
+    return ImageChops.multiply(sheet, grid)
+
+
 def render_svg(
-    svg: str, *, dpi: int = 300, page_size_mm: tuple[float, float] | None = None
+    svg: str,
+    *,
+    dpi: int = 300,
+    page_size_mm: tuple[float, float] | None = None,
+    grid_mm: float | None = None,
 ) -> bytes:
     """Render supported SVG to a white-background PNG, preserving physical scale."""
     frame = Frame.page(page_size_mm) if page_size_mm is not None else None
-    image, _ = _svg_image(svg, frame, dpi)
+    image, source = _svg_image(svg, frame, dpi)
+    if grid_mm is not None:
+        image = _grid(image, frame or source, dpi, grid_mm)
     return _png(image, dpi)
 
 
 def render_hpgl(
-    hpgl: bytes, *, dpi: int = 300, page_size_mm: tuple[float, float] | None = None
+    hpgl: bytes,
+    *,
+    dpi: int = 300,
+    page_size_mm: tuple[float, float] | None = None,
+    grid_mm: float | None = None,
 ) -> bytes:
     """Rasterize raw HPGL directly with ezdxf/PyMuPDF, independently of conversion."""
     frame = Frame.page(page_size_mm) if page_size_mm is not None else None
-    image, _ = _hpgl_image(hpgl, frame, dpi)
+    image, ink = _hpgl_image(hpgl, frame, dpi)
+    if grid_mm is not None:
+        image = _grid(image, frame or ink, dpi, grid_mm)
     return _png(image, dpi)
 
 

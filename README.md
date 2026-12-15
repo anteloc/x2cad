@@ -7,6 +7,7 @@ the drawing before and after conversion.
 The converter supports curves, [repeated SVG elements styled with CSS](docs/svg-reuse.md),
 [colored pens](#pens-and-color), [filled shapes and hatching](#solid-fills-and-hatching)
 and [outlined text](docs/text.md).
+You can also [draw HP-GL/2 with Python](#draw-with-python), a loop built for agents.
 See the [feature matrix and measured results](docs/feasibility.md) and
 [tested exports from Cairo, Chiplotle3 and vpype](docs/interoperability.md).
 
@@ -133,6 +134,38 @@ Try the [ticket in SVG](examples/ticket.svg) or [HPGL](examples/labels.hgl).
 The [text guide](docs/text.md) shows both comparisons and explains sizing,
 anchoring, rotation and font substitution.
 
+## Draw with Python
+
+A drawing script builds a `Plot` in millimeters, with the origin at the bottom
+left and Y up. Each call emits native HP-GL/2, so the output reads like assembly
+for the script. For example, `plot.circle((50, 30), 10)` becomes `PU2000,1200;CI400;`.
+
+```python
+from svg2hpgl import Plot
+
+plot = Plot(120, 80)
+plot.pen(2, color="firebrick")
+plot.fill_style("hatch", spacing=1.2, angle=30)
+plot.polygon([(16, 45), (40, 62), (64, 45)], fill=True)
+plot.pen(1)
+plot.text((60, 6), "HOME SWEET HOME", size=5, anchor="center")
+```
+
+`draw` runs the script and writes the HPGL, a PNG preview and a preview over
+a labeled millimeter grid. It also prints the ink bounds and warns about ink
+outside the page. Script errors print a normal traceback. Previews need the
+preview extra but not Cairo.
+
+```sh
+uv run --extra preview svg2hpgl draw examples/house.py
+```
+
+![The house example over its millimeter grid](examples/house-grid.png)
+
+An agent can view the images, correct the script and run it again. The
+[hpgl-dsl skill](.agents/skills/hpgl-dsl/SKILL.md) documents the loop and every
+method for agents. [The house example](examples/house.py) uses all of them.
+
 ## Render and compare
 
 Install CairoSVG's native Cairo library with `brew install cairo` on macOS or
@@ -160,7 +193,8 @@ uv run --extra preview svg2hpgl compare examples/line-art.svg examples/line-art.
 uv run --extra preview svg2hpgl compare examples/line-art.hgl examples/roundtrip.svg --page-size-mm 60 40 --output-dir reverse-comparison
 ```
 
-Previews default to 300 DPI. Use `--dpi` to change resolution. Both renderers use
+Previews default to 300 DPI. Use `--dpi` to change resolution and `--grid-mm 10`
+to draw a labeled millimeter grid under the drawing. Both renderers use
 the supported conversion profile. The HPGL preview interprets commands with ezdxf
 and draws them with PyMuPDF. CairoSVG renders the SVG. Both use a white background.
 
