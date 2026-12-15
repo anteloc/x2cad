@@ -12,6 +12,7 @@ import math
 from dataclasses import dataclass
 from itertools import combinations, pairwise
 
+from .checks import MIN_TEXT
 from .dsl import CHARACTER_WIDTH, Plot
 from .errors import ConversionError
 from .geometry import Frame, segments_cross
@@ -102,9 +103,8 @@ class View:
         self.plot.text(at, f"{name}  {self.ratio}", size=2 * self.size, anchor=anchor)
         if subtitle:
             below = (at[0], at[1] - 0.9 * self.size)
-            self.plot.text(
-                below, subtitle, size=0.75 * self.size, anchor=anchor.replace("bottom", "top")
-            )
+            small = max(MIN_TEXT, 0.75 * self.size)
+            self.plot.text(below, subtitle, size=small, anchor=anchor.replace("bottom", "top"))
 
     # Dimensions
 
@@ -198,14 +198,18 @@ class View:
             away = offset + math.copysign(step * i, offset)
             self.linear(points[0], b, away, axis=axis, text=text, decimals=decimals)
 
-    def radius(self, center, r: float, *, angle=45, text="R{}", decimals=0, at=0.5) -> None:
+    def radius(
+        self, center, r: float, *, angle=45, text="R{}", decimals=0, at=0.5, outside=False
+    ) -> None:
         """Dimension the radius of an arc from its center, with one arrowhead on the arc.
-        `at` places the text along the line, such as 0.8 to keep it near the arc."""
+        `at` places the text along the line, such as 0.8 to keep it near the arc, and
+        `outside` puts it beyond the arc instead, for arcs around other parts."""
         C = self(center)
         a = math.radians(angle)
         P = _along(C, (math.cos(a), math.sin(a)), self.length(r))
         value = self._value(self.length(r), text, decimals)
-        self._dimension_line(C, P, value, arrows=(False, True), at=at)
+        inside = False if outside else None
+        self._dimension_line(C, P, value, arrows=(False, True), text_inside=inside, at=at)
 
     def diameter(self, center, r: float, *, angle=45, text="Ø{}", decimals=0) -> None:
         """Dimension a circle's diameter across its center, with the text outside the circle."""
@@ -346,21 +350,20 @@ class View:
 
     def grid(self, step: float, xs, ys, *, names=("X", "Z"), pen=None) -> None:
         """Model coordinate grid lines every `step` model mm over the ranges xs and ys,
-        labeled with `names`, such as the X and Z body grid of vehicle drawings."""
+        labeled with `names`, such as the X and Z body grid of vehicle drawings. Labels sit
+        beside their lines at the low ends, clear of datum lines drawn along the ranges."""
         _solid(self.plot, self.thin if pen is None else pen)
-        size = 0.72 * self.size
+        size = max(MIN_TEXT, 0.72 * self.size)
         for k in range(math.ceil(xs[0] / step), math.floor(xs[1] / step) + 1):
             v = k * step
-            self.plot.line(self(v, ys[0]), self(v, ys[1]))
-            self.plot.text(
-                _along(self(v, ys[0]), (0, -1), 0.8), f"{names[0]}{v:g}", size=size, anchor="top"
-            )
+            x, y = self(v, ys[0])
+            self.plot.line((x, y), self(v, ys[1]))
+            self.plot.text((x - 0.6, y - 0.8), f"{names[0]}{v:g}", size=size, anchor="top-right")
         for k in range(math.ceil(ys[0] / step), math.floor(ys[1] / step) + 1):
             v = k * step
-            self.plot.line(self(xs[0], v), self(xs[1], v))
-            self.plot.text(
-                _along(self(xs[0], v), (-1, 0), 0.8), f"{names[1]}{v:g}", size=size, anchor="right"
-            )
+            x, y = self(xs[0], v)
+            self.plot.line((x, y), self(xs[1], v))
+            self.plot.text((x - 0.8, y + 0.6), f"{names[1]}{v:g}", size=size, anchor="bottom-right")
 
     # Simplified representations
 
@@ -499,7 +502,7 @@ def table(plot: Plot, corner, columns, rows, *, size=2.5, row=6.0, pen=THIN) -> 
         at = {"left": x + 1.5, "center": x + column[1] / 2, "right": x + column[1] - 1.5}[align]
         for i, cells in enumerate(lines):
             if k < len(cells) and str(cells[k]):
-                text_size = 0.8 * size if i == 0 else size
+                text_size = max(MIN_TEXT, 0.8 * size) if i == 0 else size
                 plot.text((at, top - (i + 0.5) * row), str(cells[k]), size=text_size, anchor=align)
         x += column[1]
     return Frame(x0, top - height, sum(widths), height)
@@ -563,7 +566,7 @@ def title_block(
         x, top = x0 + c * cell_w, y0 + (rows - r) * cell_h
         if c:
             plot.line((x, top), (x, top - cell_h))
-        plot.text((x + 1.2, top - 1.0), label, size=0.72 * size, anchor="top-left")
+        plot.text((x + 1.2, top - 1.0), label, size=max(MIN_TEXT, 0.72 * size), anchor="top-left")
         if value is None:
             projection_symbol(
                 plot,
@@ -576,7 +579,8 @@ def title_block(
             plot.text((x + 1.2, top - cell_h + 1.2), str(value), size=size, anchor="bottom-left")
     plot.text((x0 + 3, y0 + height - 0.42 * head), title, size=2 * size, anchor="left")
     if subtitle:
-        plot.text((x0 + 3, y0 + height - 0.8 * head), subtitle, size=0.8 * size, anchor="left")
+        small = max(MIN_TEXT, 0.8 * size)
+        plot.text((x0 + 3, y0 + height - 0.8 * head), subtitle, size=small, anchor="left")
     plot.pen(thick)
     plot.rect((x0, y0), (width, height))
     return Frame(x0, y0, width, height)

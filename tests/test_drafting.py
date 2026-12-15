@@ -175,6 +175,30 @@ def test_simplified_springs_threads_bearings_and_breaks():
     assert len(read_hpgl(part.plot.hpgl()).items) == 1 + 5 + 3 + 1
 
 
+def test_radius_text_can_sit_outside_the_arc():
+    part = view(1)
+    part.radius((0, 0), 20, angle=0, outside=True)
+    (label,) = part.plot._labels
+    assert label.start[0] > 50 + 20  # Beyond the arc, which ends at x 70.
+
+
+def test_small_views_keep_their_labels_readable():
+    plot = Plot(200, 150)
+    small = d.View(plot, (20, 20), 1 / 20, size=1.5)
+    small.grid(500, (0, 2000), (0, 1000))
+    small.title((20, 140), "SIDE", "A SUBTITLE")
+    assert not [w for w in plot.summary().splitlines() if "below 1.8 mm" in w]
+
+
+def test_grid_labels_sit_beside_datum_lines():
+    side = view(1 / 20, (40, 40))
+    side.grid(500, (0, 1000), (0, 500))
+    plot = side.plot
+    plot.line((40, 30), (40, 90))  # Lines along X0 and Z0, such as an extension line
+    plot.line((20, 40), (120, 40))  # and the ground line.
+    assert not [w for w in plot.summary().splitlines() if "crossed" in w]
+
+
 def test_grids_label_model_coordinates():
     side = view(1 / 20)
     side.grid(200, (0, 600), (0, 400), names=("X", "Z"))

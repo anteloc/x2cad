@@ -133,9 +133,9 @@ def section(drawing_view: View, parts, look="front", at: float = 0, *, spacing=1
     entries = [p if isinstance(p, tuple) else (p, HATCH_ANGLES[i % 6]) for i, p in enumerate(parts)]
     beyond = []
     for shape, _ in entries:
-        kept = shape.split(plane, keep=Keep.TOP)
-        if kept is not None and kept.volume > 0:
-            beyond.append(kept)
+        kept = shape.split(plane, keep=Keep.TOP)  # A shape, a list of them, or None.
+        pieces = kept if isinstance(kept, list) else [kept]
+        beyond += [piece for piece in pieces if piece is not None and piece.volume > 0]
     view(drawing_view, beyond, look, hidden=hidden)
     plot = drawing_view.plot
     _solid(plot, drawing_view.thin)

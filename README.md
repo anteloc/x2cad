@@ -250,6 +250,31 @@ uv run --extra preview --extra cad svg2hpgl draw examples/cad-bracket.py
 
 ![A bearing bracket in front, top, section and isometric views from one 3D model](examples/cad-bracket.png)
 
+### From illustration to engineering drawing
+
+The Porsche 911 general arrangement combines all of it: drafting views and
+dimensions, sculpted body shells, wheels and an engine section projected from
+build123d models, hidden internals and a body grid. Before the drafting and
+cad modules existed, the same sheet read as an illustration:
+
+| Before | After |
+| --- | --- |
+| ![The first 911 sheet: grey solid internals, hand-made dimensions and tables](examples/porsche911-v1.png) | ![The 911 sheet redrawn with the drafting and cad modules](examples/porsche911.png) |
+
+```sh
+uv run --extra preview --extra sculpt --extra cad svg2hpgl draw examples/porsche911.py
+```
+
+The redraw changed several things:
+- an ISO zoned sheet, title block and tables;
+- hidden lines instead of grey internals;
+- dimensions with angles and radii;
+- balloons on rails;
+- glass shown with glints;
+- wheels with brake discs, and section B-B with per-part hatching, both cut from 3D models.
+
+The summary reports no drawing warnings.
+
 ## Sculpt organic shapes
 
 The sculpt DSL handles irregular, artistic forms. Shapes are signed distance

@@ -109,6 +109,16 @@ def test_parts_alternate_hatch_angles_and_none_leaves_a_part_plain():
     assert all(min(a[0], b[0]) >= 150 - 0.01 for a, b in thin)  # Only the right part.
 
 
+def test_sections_draw_every_piece_that_lies_beyond_the_plane():
+    # A U-shaped part opening to the back: beyond the cut at y = 0, its arms are two solids.
+    u_part = bd.Box(60, 40, 20) - bd.Pos(0, 10, 0) * bd.Box(30, 40, 30)
+    plane = bd.Plane(origin=(0, 0, 0), z_dir=(0, 1, 0))
+    assert len(u_part.split(plane, keep=bd.Keep.TOP)) == 2
+    view = sheet_view()
+    cad.section(view, [u_part], "front", 0)
+    assert read_hpgl(view.plot.hpgl()).ink_frame().width == pytest.approx(60, abs=0.6)
+
+
 def test_invalid_looks_and_empty_assemblies_are_errors():
     with pytest.raises(ConversionError, match="look must be"):
         cad.project((0, 0, 0), "above")

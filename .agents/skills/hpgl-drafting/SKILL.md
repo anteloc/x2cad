@@ -55,6 +55,17 @@ Run `uv run --extra preview svg2hpgl draw name.py`. Check the previews, and fix 
 | `view.bearing(center, width, height)` | ISO 8826-1 rolling bearing: a rectangle with a free-standing cross. Draw one each side of the axis. |
 | `view.break_line(a, b)` | Thin break line with a zigzag, for partial or interrupted views |
 
+## Which part of the toolset draws what
+
+| Part | Use it for |
+| --- | --- |
+| `drafting` | The sheet, views at a scale, dimensions, leaders, balloons, tables, title block, and the conventional symbols |
+| `cad` | Parts with a real 3D form whose views must agree: exact projections, hidden lines, sections, and occlusion between parts, such as a brake disc seen through wheel spokes |
+| `Plot` (the [hpgl-dsl skill](../hpgl-dsl/SKILL.md)) | Exact 2D geometry that has no model: simple outlines, hidden internals, glazing, lamps, center lines |
+| `sculpt` (the [hpgl-sculpt skill](../hpgl-sculpt/SKILL.md)) | Free-form outlines that are hard to model as solids: car bodies, seats, castings, ducts |
+
+[examples/porsche911.py](../../../examples/porsche911.py) combines all four on one A3 general arrangement ([preview](../../../examples/porsche911.png)). Its first version, drawn before the drafting and cad modules existed, is kept as [porsche911-v1.png](../../../examples/porsche911-v1.png) for comparison.
+
 ## Drafting practice
 
 - **Lines (ISO 128):**
@@ -80,6 +91,14 @@ Run `uv run --extra preview svg2hpgl draw name.py`. Check the previews, and fix 
   - Number every part with `balloons` on a rail beside the view, in the order the parts list uses.
   - List the parts directly above the title block: `ITEM`, `QTY`, `DESCRIPTION` and `MATERIAL` or the standard part designation, such as `DEEP GROOVE BALL BEARING 6206`.
 - **Notes:** write general notes such as units, `GENERAL TOLERANCES ISO 2768-M` and edge breaks near the title block, numbered.
+- **Line precedence:** where lines coincide, draw the most important one: visible outlines, then hidden lines, then cutting planes, then center lines, then dimension and extension lines.
+- **Glass:** draw the outline with two or three short parallel glint lines. Hatching means a cut surface.
+- **Vehicle drawings:**
+  - Draw a ground line, and wheel centers with `center_mark`.
+  - Draw a body grid every 100–500 mm with `grid`, in a light pen.
+  - Chain the overhangs and wheelbase below the ground, and give overall length, width and height, with the tracks in the front view.
+  - Approach and departure angles run from the ground, along the line touching the tire, through the lowest point of each overhang. Dimension them with `angular`.
+  - Show the internals in hidden lines when the body is opaque.
 - **Views from 3D models:** see the next section. They make the views agree by construction, with exact hidden lines and sections.
 - **Sections of the file:** start each view and each part of it with `plot.comment("View: part", id="view-part")`. Then you can render, compare and fix one part at a time with the `sections` commands of the [hpgl-dsl skill](../hpgl-dsl/SKILL.md#fix-one-part-at-a-time).
 
@@ -115,3 +134,7 @@ front.linear(cad.project((-60, 0, 0), "front"), cad.project((60, 0, 0), "front")
 - **First-angle layout:**
   - Place each view's `View` origin so that the views line up: the top view directly below the front view with the same origin x, and the view from the left directly right of the front view with the same origin y.
   - Keep about 30 mm between views for dimensions.
+- **Robust models:**
+  - Build one side of a symmetric part and `mirror` it, rather than building both sides. Mirrored parts are exact, and it avoids boolean failures that one side alone can hit.
+  - Compare part volumes to catch a failed boolean, which shows up as a volume much too small, negative, or different from its mirror.
+  - Prefer shapes without tangent edges where only the silhouette should show, such as an elliptical tire section instead of a rounded rectangle. Tangent edges draw as full lines.
