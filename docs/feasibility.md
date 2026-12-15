@@ -13,7 +13,8 @@ The implementation was developed through failing tests followed by the minimum
 working conversion, rendering, state, validation, and CLI changes. The specification
 references were the repository's [SVG skill](../.agents/skills/svg/SKILL.md) and
 [HP-GL/2 skill](../.agents/skills/hpgl2/SKILL.md), including their coordinate,
-path, basic-shape, document structure, styling, initialization and pen-movement references.
+path, basic-shape, document structure, styling, initialization, pen movement,
+scaling and windowing references.
 
 ## Supported profile
 
@@ -23,18 +24,20 @@ path, basic-shape, document structure, styling, initialization and pen-movement 
 | Coordinates | Absolute lengths, physical dimensions, root `viewBox`, aspect-ratio meet/none, affine/group transforms | Percentage lengths, nested viewports, slice/clipping |
 | Painting | Black solid strokes, unfilled geometry, presentation attributes, embedded and inline CSS, inheritance, visibility and `currentColor` | Other colors, fills, partial transparency, dashes, markers, masks, filters, CSS at-rules |
 | Structure | Root SVG, groups, `defs`, local `use` of shapes, groups and other instances, descriptive metadata, legacy `baseProfile` | Symbol viewports, external references, text, raster images, scripts |
-| HPGL | `IN`, `DF`, `SP0`/`SP1`, `PA`, `PR`, `PU`, `PD`, `CI`, `AA`, `AR`, `AT`, `RT`, `BZ`, `BR` with case-insensitive commands, optional semicolons, sign separators and real input coordinates | Device setup such as `PS`, scaling/windowing, fills, labels, encoded polylines, other pens, PCL wrappers |
+| HPGL | `IN`, `DF`, `SP0`/`SP1`, `PA`, `PR`, `PU`, `PD`, `CI`, `AA`, `AR`, `AT`, `RT`, `BZ`, `BR` with case-insensitive commands, optional semicolons, sign separators and real input coordinates | Device setup such as `PS`, fills, labels, encoded polylines, other pens, PCL wrappers |
+| HPGL coordinates | `IP`, `IR`, all three `SC` types, `IW` centerline clipping, `RO` quarter turns and explicit page bounds | Device hard margins, PCL picture-frame setup, clipping the full pen footprint |
 | Output | Deterministic absolute integer HPGL and SVG with 0.35 mm black strokes, a miter limit of 5 and closed loops | Original XML hierarchy, command spelling, stroke appearance, unspecified margins |
 | Previews | Independent geometry interpretation, PNG, shared physical frame, overlays and differences | Hardware-specific clipping, paper transport, actual pen mechanics |
 
 Empty drawings and unpaired HPGL coordinates fail explicitly. Standalone input
 begins with no selected pen. `IN` resets position, pen-up state and absolute mode
-while preserving pen selection. Within this profile, `DF` only restores absolute
-plotting. Pen 0 is transparent.
+while preserving pen selection. It also resets the coordinate system.
+`DF` restores absolute plotting and clears scaling and the window while
+keeping the scaling points, orientation and pen state. Pen 0 is transparent.
 
 ## Measured results
 
-On Apple Silicon macOS with CPython 3.13.9, all 140 core tests and 46 preview
+On Apple Silicon macOS with CPython 3.13.9, all 181 core tests and 67 preview
 tests passed, including independent renders with GNU hp2xx 3.4.4 and librsvg 2.62.0. The built
 wheel also worked outside the checkout in two clean environments, one with
 the preview extra and one with only the core dependencies.
@@ -65,14 +68,15 @@ combination. No physical plotter was tested.
 | svgelements 1.9.6 | The default parser can ignore errors, approximate physical units and interpret unknown colors as black. Rotated rectangles can retain a pending transform. | Validate SVG features and normalize lengths first. Use the library's transformed segments for geometry and enable parsing errors. |
 | cssselect2 0.10.1 and tinycss2 | The selector matcher orders rules by specificity and source order. The CSS parser exposes declaration priority. | Resolve the cascade before rendering. Start a fresh selector scope for each local instance. |
 | vpype 1.15.0 | Reading the line fixture worked. Export with `device='generic'` required a configured plotter and paper combination. | Use a small deterministic writer for the six-command stream. |
-| ezdxf 1.4.5 | Its interpreter ignores `IN` and `DF`. Empty `SP`, isolated dots and sign separators need adaptation. It splits strokes at command boundaries. | Use a strict interpreter for conversion. For previews, join ezdxf's recordings until the pen lifts or changes, then rasterize with PyMuPDF. |
+| ezdxf 1.4.5 | Its interpreter ignores `IN`, `DF`, `IW` and `RO`. Circles bypass the page transform. | Supply the page mapping, transform circle vertices and clip preview segments with ezdxf's Cohen–Sutherland implementation. Join continuous strokes and rasterize with PyMuPDF. |
 | PyMuPDF 1.28.2 | A page with either dimension below one point can reset both dimensions, affecting fitted horizontal and vertical lines. | Render on a page at least one point wide and high, then crop to the requested pixel grid without scaling. |
 | CairoSVG 2.9.1 | This macOS installation needed help locating native Cairo. | Check Homebrew's default Apple Silicon library directory automatically. Keep CSS layout at 96 ppi and scale raster output separately. |
 | GNU hp2xx 3.4.4 | The generated HPGL rendered at the expected physical scale. PBM includes pen padding and byte-aligned rows. Long filenames triggered a failure on macOS. | Run in true-size mode with short filenames in a temporary directory for the independent reference test. |
 
-The HPGL converter and renderer share a tokenizer, chord counts and
-three-point degeneracy checks. They interpret pen movement and evaluate curves
-separately. The SVG converter and renderer share validation, style resolution
+The HPGL converter and renderer share tokenization, coordinate configuration,
+chord counts and three-point degeneracy handling. They interpret pen movement,
+evaluate curves and clip line segments separately. Eight [hp2xx comparisons](scaling.md)
+check the shared configuration logic. The SVG converter and renderer share validation, style resolution
 and reference expansion. Then svgelements and CairoSVG interpret geometry
 separately. To catch errors in those shared steps, the [compass test](svg-reuse.md)
 compares a librsvg render of the untouched SVG with the generated HPGL.
@@ -107,12 +111,12 @@ may change antialiasing without changing geometric correctness.
 
 The most time-consuming surprises were permissive library behavior and
 physical framing. The [first interoperability stage](interoperability.md),
-[curve stage](curves.md) and [SVG references and styling stage](svg-reuse.md)
-are complete. HPGL scaling and windowing come next.
+[curve stage](curves.md), [SVG references and styling stage](svg-reuse.md)
+and [HPGL scaling and windowing stage](scaling.md) are complete. Multiple
+pens and stroke widths come next.
 
 | Next increment | Expected relative effort | Evidence needed before expansion |
 | --- | --- | --- |
-| HPGL scaling and windowing | Medium–large | Stateful `IP/SC/IW/RO` fixtures, clipping boundaries and page semantics checked against another interpreter |
 | Multiple pens and stroke widths | Medium | Explicit mapping and width units, separate geometry and appearance checks |
 | Fills and text | Large, uncertain | Defined fill and hatching behavior, font policy and appearance criteria |
 

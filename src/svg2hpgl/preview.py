@@ -6,9 +6,11 @@ import sys
 from dataclasses import asdict
 from importlib.metadata import version
 from io import BytesIO
+from itertools import pairwise
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
+from .coordinates import CONFIGURATION, Coordinates, extend_rays
 from .curves import chord_count, three_point_kind
 from .errors import ConversionError, PreviewError
 from .geometry import MITER_LIMIT, PEN_WIDTH_MM, Frame
@@ -119,7 +121,7 @@ def _svg_image(svg: str, frame: Frame | None, dpi: int):
         raise PreviewError(f"SVG renderer failed: {exc}") from exc
 
 
-def _hpgl_player(hpgl: bytes):
+def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
     validated = commands(hpgl)  # Reject anything the renderer would silently ignore.
     try:
         import pymupdf  # noqa: F401
@@ -128,8 +130,16 @@ def _hpgl_player(hpgl: bytes):
         from ezdxf.addons.hpgl2.plotter import Plotter
         from ezdxf.addons.hpgl2.tokenizer import Command
         from ezdxf.math import Vec2
+        from ezdxf.math.clipping import CohenSutherlandLineClipping2d
     except ImportError as exc:
         raise PreviewError("Install preview dependencies: pip install 'svg2hpgl[preview]'") from exc
+
+    class PlotPage(Coordinates):
+        def page_point(self, x, y):
+            return Vec2(self.physical((x, y)))
+
+        def page_points(self, points):
+            return [self.page_point(*p) for p in points]
 
     class StrokeRecorder(Recorder):
         # ezdxf emits one polyline per command. A single pen stroke can span many.
@@ -137,31 +147,72 @@ def _hpgl_player(hpgl: bytes):
             super().__init__()
             self.points = []
 
+        def set_bounds(self, bounds):
+            self.clipper = None
+            self.empty = False
+            if bounds:
+                x0, y0, x1, y1 = bounds
+                self.empty = x0 > x1 or y0 > y1
+                self.clipper = CohenSutherlandLineClipping2d(Vec2(x0, y0), Vec2(x1, y1))
+
         def draw_polyline(self, properties, points):
-            if properties.pen_index == 0:
+            if properties.pen_index == 0 or self.empty:
                 return
-            for point in points:
-                if not self.points or self.points[-1] != point:
-                    self.points.append(point)
+            points = list(points)
+            if (
+                len(points) == 1
+                and not self.points
+                and (self.clipper is None or not self.clipper.encode(*points[0]))
+            ):
+                self.points.append(points[0])
+            for a, b in pairwise(points):
+                part = self.clipper.clip_line(a, b) if self.clipper else (a, b)
+                if not part or (part[0] == part[1] and a != b):
+                    self.finish_stroke(properties)
+                    continue
+                start, end = part
+                if self.points and not self.points[-1].isclose(start, rel_tol=0, abs_tol=1e-8):
+                    self.finish_stroke(properties)
+                if not self.points:
+                    self.points.append(start)
+                if end != start:
+                    self.points.append(end)
+                if end != b:
+                    self.finish_stroke(properties)
 
         def draw_paths(self, properties, paths, filled):
             # ezdxf independently subdivides native cubic Béziers in plotter units.
             for path in paths:
                 self.draw_polyline(properties, (Vec2(p) for p in path.flattening(0.1, segments=16)))
 
-        def finish_stroke(self, plotter):
+        def finish_stroke(self, properties):
             if self.points:
                 if self.points[-1].isclose(self.points[0], rel_tol=0, abs_tol=1e-8):
                     self.points[-1] = self.points[0]
-                super().draw_polyline(plotter.properties, self.points)
+                super().draw_polyline(properties, self.points)
                 self.points.clear()
 
     class ProfilePlotter(Plotter):
+        def __init__(self, backend):
+            super().__init__(backend)
+            self.page = PlotPage(frame)
+            backend.set_bounds(self.page.bounds)
+
+        def configure(self, name, values):
+            location = self.page_location
+            self.page.configure(name, values)
+            self.move_to_abs(Vec2(self.page.user(location)))
+            self.backend.set_bounds(self.page.bounds)
+
+        # ezdxf's circle routine sends user coordinates straight to the backend.
+        def plot_abs_circle(self, radius, chord_angle):
+            center = self.user_location
+            self.move_to_abs(center + Vec2(radius, 0))
+            self.plot_abs_arc(center, 360, chord_angle)
+            self.move_to_abs(center)
+
         # ezdxf rounds chord counts down for some angles and can divide by zero
         # on short arcs. The supplied chord angle is a maximum.
-        def plot_abs_circle(self, radius, chord_angle):
-            super().plot_abs_circle(radius, 360 / chord_count(360, chord_angle))
-
         def plot_abs_arc(self, center, sweep_angle, chord_angle):
             radius = self.user_location - center
             n = chord_count(sweep_angle, chord_angle)
@@ -173,6 +224,13 @@ def _hpgl_player(hpgl: bytes):
             kind = three_point_kind(self.user_location, inter, end)
             if kind == "line":
                 self.plot_abs_polyline([end])
+            elif kind == "rays":
+                if self.is_pen_down and self.properties.pen_index:
+                    a, b = self.page_location, self.page.page_point(*end)
+                    first, second = extend_rays(a, b, self.page.bounds)
+                    self.backend.draw_polyline(self.properties, [a, Vec2(first)])
+                    self.backend.finish_stroke(self.properties)
+                    self.backend.draw_polyline(self.properties, [Vec2(second), b])
             elif kind == "circle":
                 self.plot_abs_arc((self.user_location + inter) / 2, 360, chord_angle)
             else:
@@ -182,25 +240,26 @@ def _hpgl_player(hpgl: bytes):
     class ProfileInterpreter(Interpreter):
         # ezdxf 1.4 ignores IN, DF, empty SP and isolated PD dots.
         def cmd_in(self, args):
-            recorder.finish_stroke(self.plotter)
+            recorder.finish_stroke(self.plotter.properties)
             pen = self.plotter.properties.pen_index
             self.plotter = ProfilePlotter(recorder)
             self.plotter.set_current_pen(pen)
 
         def cmd_ci(self, args):
-            recorder.finish_stroke(self.plotter)
+            recorder.finish_stroke(self.plotter.properties)
             super().cmd_ci(args)
-            recorder.finish_stroke(self.plotter)
+            recorder.finish_stroke(self.plotter.properties)
 
         def cmd_df(self, args):
+            self.plotter.configure("DF", ())
             self.plotter.set_absolute_mode()
 
         def cmd_sp(self, args):
-            recorder.finish_stroke(self.plotter)
+            recorder.finish_stroke(self.plotter.properties)
             super().cmd_sp(args or [b"0"])
 
         def cmd_pu(self, args):
-            recorder.finish_stroke(self.plotter)
+            recorder.finish_stroke(self.plotter.properties)
             super().cmd_pu(args)
 
         def cmd_pd(self, args):
@@ -214,19 +273,17 @@ def _hpgl_player(hpgl: bytes):
     plotter.set_current_pen(0)
     interpreter = ProfileInterpreter(plotter)
     # Pass validated tokens directly. ezdxf's tokenizer misses sign separators.
-    interpreter.run(
-        [
-            Command(
-                c.name, [str(int(v) if v.is_integer() else v).encode("ascii") for v in c.values]
-            )
-            for c in validated
-        ]
-    )
+    for command in validated:
+        if command.name in CONFIGURATION:
+            interpreter.plotter.configure(command.name, command.values)
+        else:
+            args = [str(int(v) if v.is_integer() else v).encode("ascii") for v in command.values]
+            interpreter.run([Command(command.name, args)])
     if interpreter.errors or interpreter.not_implemented_commands:
         raise PreviewError(
             f"HPGL renderer could not interpret input: {interpreter.errors or interpreter.not_implemented_commands}"
         )
-    recorder.finish_stroke(interpreter.plotter)
+    recorder.finish_stroke(interpreter.plotter.properties)
     player = recorder.player()
     box = player.bbox()
     if not box.has_data:
@@ -243,7 +300,7 @@ def _hpgl_player(hpgl: bytes):
 
 def _hpgl_image(hpgl: bytes, frame: Frame | None, dpi: int):
     Image, _, _ = _image_modules()
-    player, ink_frame = _hpgl_player(hpgl)
+    player, ink_frame = _hpgl_player(hpgl, frame)
     frame = frame or ink_frame
     size = _pixel_size(frame, dpi)
     import pymupdf

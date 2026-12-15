@@ -177,7 +177,7 @@ def test_malformed_svg_fails(body):
 
 
 @pytest.mark.parametrize(
-    "data", [b"IN;SP1;WG40,0,90;", b"IN;SC0,100,0,100;", b"LBhello\x03", b"\x1b%0BPA0,0;"]
+    "data", [b"IN;SP1;WG40,0,90;", b"IN;PS4;", b"LBhello\x03", b"\x1b%0BPA0,0;"]
 )
 def test_unsupported_hpgl_fails(data):
     with pytest.raises(UnsupportedFeatureError):

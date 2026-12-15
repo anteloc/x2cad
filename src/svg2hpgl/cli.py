@@ -10,6 +10,16 @@ from .io import atomic_write
 from .preview import file_format
 
 
+def _page_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--page-size-mm",
+        type=float,
+        nargs=2,
+        metavar=("WIDTH", "HEIGHT"),
+        help="Set the physical page and clipping bounds. Required for page-relative HPGL scaling and rotation.",
+    )
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Convert monochrome line drawings between SVG and raw HP-GL/2."
@@ -24,7 +34,7 @@ def main(argv: list[str] | None = None) -> None:
         command.add_argument("input", type=Path)
         command.add_argument("-o", "--output", type=Path, required=True)
         if name != "to-hpgl":
-            command.add_argument("--page-size-mm", type=float, nargs=2, metavar=("WIDTH", "HEIGHT"))
+            _page_option(command)
         if name == "render":
             command.add_argument("--dpi", type=int, default=300)
     compare = subcommands.add_parser(
@@ -34,7 +44,7 @@ def main(argv: list[str] | None = None) -> None:
     compare.add_argument("after", type=Path)
     compare.add_argument("--output-dir", type=Path, required=True)
     compare.add_argument("--dpi", type=int, default=300)
-    compare.add_argument("--page-size-mm", type=float, nargs=2, metavar=("WIDTH", "HEIGHT"))
+    _page_option(compare)
     args = parser.parse_args(argv)
     try:
         if args.command == "compare":

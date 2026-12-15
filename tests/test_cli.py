@@ -23,6 +23,20 @@ def test_cli_both_directions(fixtures, tmp_path):
     assert 'width="20mm"' in svg.read_text()
 
 
+def test_rotated_plot_requires_page_and_preserves_its_margins(fixtures, tmp_path):
+    source = fixtures.parents[1] / "examples/alpine-lake.hgl"
+    target = tmp_path / "lake.svg"
+    missing = run("to-svg", source, "-o", target)
+    assert missing.returncode == 1
+    assert "--page-size-mm" in missing.stderr
+    assert not target.exists()
+    result = run("to-svg", source, "-o", target, "--page-size-mm", 100, 60)
+    assert result.returncode == 0, result.stderr
+    svg = target.read_text()
+    assert 'width="100mm" height="60mm"' in svg
+    assert 'd="M 94 54 L 94 6 L 6 6 L 6 54 Z"' in svg
+
+
 def test_cli_failure_preserves_existing_output(tmp_path):
     source, target = tmp_path / "invalid.svg", tmp_path / "output.hgl"
     source.write_text("<invalid/>")

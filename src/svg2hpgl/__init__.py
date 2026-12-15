@@ -24,10 +24,10 @@ def svg_to_hpgl(svg: str) -> bytes:
 
 
 def hpgl_to_svg(hpgl: bytes, *, page_size_mm: tuple[float, float] | None = None) -> str:
-    """Convert raw HP-GL/2 strokes, fitting ink unless a page size is supplied."""
-    drawing = read_hpgl(hpgl)
-    frame = Frame.page(page_size_mm) if page_size_mm is not None else drawing.ink_frame()
-    return write_svg(drawing, frame)
+    """Fit visible ink or use page_size_mm for page-relative scaling, rotation and clipping."""
+    page = Frame.page(page_size_mm) if page_size_mm is not None else None
+    drawing = read_hpgl(hpgl, page)
+    return write_svg(drawing, page or drawing.ink_frame())
 
 
 def main() -> None:

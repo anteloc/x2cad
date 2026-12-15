@@ -12,7 +12,8 @@ See the [feature matrix and measured results](docs/feasibility.md) and
 ![A 90 × 60 mm camera rendered from the original SVG and converted HPGL](artifacts/curves/forward.png)
 
 Inspect the [native HPGL camera converted to SVG](artifacts/curves/reverse.png)
-or the [straight-line example](artifacts/forward/side-by-side.png) with its
+or the [scaled and clipped lake scene](artifacts/scaling/alpine-lake.png).
+The [straight-line example](artifacts/forward/side-by-side.png) includes an
 [overlay](artifacts/forward/overlay.png) and [pixel differences](artifacts/forward/difference.png).
 
 ## Install
@@ -32,6 +33,7 @@ Alternatively, install the package with `pip install .` and use `svg2hpgl` direc
 uv run svg2hpgl to-hpgl examples/line-art.svg -o drawing.hgl
 uv run svg2hpgl to-svg drawing.hgl -o drawing.svg
 uv run svg2hpgl to-svg drawing.hgl -o page.svg --page-size-mm 60 40
+uv run svg2hpgl to-svg examples/alpine-lake.hgl -o lake.svg --page-size-mm 100 60
 ```
 
 SVG inputs need explicit absolute `width` and `height`. Supported units are `px`,
@@ -45,21 +47,26 @@ affine transforms are supported. A local `<use href="#id">` can repeat a shape,
 group or another instance. Embedded stylesheets and inline styles control
 paint and visibility. See the [compass example](examples/compass.svg) and
 [its plotted output](artifacts/reuse/compass.png). Fills, text, dashed strokes,
-symbol viewports, clipping and external references remain unsupported.
+symbol viewports, SVG clipping paths and external references remain unsupported.
 
 HPGL input accepts `IN`, `DF`, `SP0`/`SP1`, `PA`, `PR`, `PU`, `PD`, circles (`CI`),
 center and three-point arcs (`AA`, `AR`, `AT`, `RT`) and cubic Béziers (`BZ`, `BR`).
-`DF` restores absolute plotting and keeps the selected pen, its position and
-its up/down state. Device-specific commands such as `PS` are unsupported.
+The [scaling and windowing guide](docs/scaling.md) covers scaling points
+(`IP`, `IR`), user units (`SC`), clipping (`IW`) and page rotation (`RO`).
+`DF` restores absolute plotting, turns off scaling and clears the window.
+It preserves the scaling points, orientation, selected pen, position and
+pen contact. Device-specific commands such as `PS` are unsupported.
 Both writers approximate curves with connected straight segments. SVG curves
 and HPGL Béziers use a 0.02 mm tolerance after transforms. HPGL output rounds
 vertices to integer coordinates, adding at most 0.0125 mm per axis. Incoming
 HPGL circles and arcs follow their specified chord angle (5° by default).
 See [curve accuracy and examples](docs/curves.md) for the combined error bound.
 
-Without a page size, HPGL-to-SVG fits the drawing at its original physical scale
-with half a pen width of padding. Supply `--page-size-mm` to retain page offsets
-and margins. Reconstructed SVG strokes are 0.35 mm wide with a miter limit of 5.
+Without a page size, HPGL-to-SVG fits visible ink at its original physical scale
+with half a pen width of padding. Supply `--page-size-mm` to keep margins and clip
+to the page. A nonzero rotation, percentage scaling points or a scale that relies
+on the default page corners requires a page size. Use the same dimensions for
+conversion and preview. Reconstructed SVG strokes are 0.35 mm wide with a miter limit of 5.
 HPGL joins the ends of a stroke that returns to its starting point. This can
 change how an open SVG path looks at that point. Original stroke styling,
 document structure and blank page dimensions are not round-tripped.
@@ -106,10 +113,10 @@ and draws them with PyMuPDF. CairoSVG renders the SVG. Both use a white backgrou
 | `report.json` | Physical frame, source bounds, pixel size, versions, and difference fraction |
 
 The source determines the comparison frame unless `--page-size-mm` is supplied.
-For HPGL sources with no page size, the source drawing bounds define the expected
-fit-to-drawing translation. The target keeps its original size and position.
-An explicit page is anchored at the lower left. Smaller frames clip and
-larger frames add space without scaling the drawing.
+For HPGL sources with a self-contained scale and no page size, the visible
+drawing bounds define the expected fit-to-drawing translation. An explicit
+page is anchored at the lower left. Its dimensions also determine the default
+scaling points and rotation offsets for HPGL.
 
 Use pixel differences to locate changes. Stroke appearance and antialiasing can
 differ between renderers even when coordinates match. Tests check coordinates

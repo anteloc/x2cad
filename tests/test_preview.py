@@ -2,12 +2,31 @@ from io import BytesIO
 
 import pytest
 from conftest import svg_document
+from hypothesis import given
+from hypothesis import strategies as st
 
 from svg2hpgl import ConversionError, hpgl_to_svg, svg_to_hpgl
+from svg2hpgl.coordinates import clip_segment
 from svg2hpgl.preview import compare_files, render_hpgl, render_svg
 
 pytestmark = pytest.mark.preview
 Image = pytest.importorskip("PIL.Image")
+
+
+@given(st.lists(st.integers(-2000, 2000), min_size=4, max_size=4))
+def test_segment_clipping_agrees_with_independent_ezdxf_algorithm(values):
+    from ezdxf.math import Vec2
+    from ezdxf.math.clipping import CohenSutherlandLineClipping2d
+
+    a, b = tuple(values[:2]), tuple(values[2:])
+    actual = clip_segment(a, b, (-400, -200, 400, 200))
+    clipper = CohenSutherlandLineClipping2d(Vec2(-400, -200), Vec2(400, 200))
+    expected = clipper.clip_line(Vec2(a), Vec2(b))
+    if not expected or (a != b and expected[0] == expected[1]):
+        assert actual is None
+    else:
+        assert actual[0] == pytest.approx(tuple(expected[0]), abs=1e-8)
+        assert actual[1] == pytest.approx(tuple(expected[1]), abs=1e-8)
 
 
 def test_calibrated_renderers_share_page_and_show_independent_line(fixtures):
@@ -147,6 +166,7 @@ def test_miters_longer_than_five_pen_widths_are_beveled():
         ("camera.svg", (90, 60), 254),
         ("camera.hgl", (90, 60), 254),
         ("compass.svg", (80, 80), 254),
+        ("alpine-lake.hgl", (100, 60), 254),
     ],
 )
 def test_export_comparisons_preserve_ink_in_both_directions(
@@ -294,6 +314,54 @@ def test_preview_handles_tiny_arc_and_three_point_degeneracies():
     image = Image.open(BytesIO(render_hpgl(data, page_size_mm=(10, 10), dpi=254)))
     assert max(image.getpixel((20, 90))) < 128
     assert max(image.getpixel((60, 80))) < 128
+
+
+@pytest.mark.parametrize(
+    "setup, physical",
+    [
+        (b"SC0,100,0,100;PU10,20;PD75,90;", b"PU80,80;PD600,360;"),
+        (
+            b"IW40,40,400,200;PU80,80;PD;AT360,80,240,80;PR0,40;",
+            b"PU80,80;PD40,80;PU400,80;PD240,80,240,120;",
+        ),
+        (b"RO90;IP;SC0,10,0,10;PU2,2;PD8,8;", b"PU640,80;PD160,320;"),
+        (b"IR25,25,75,75;SC0,1,0,1;PU0,0;PD1,1;", b"PU200,100;PD600,300;"),
+        (
+            b"IP0,0,800,400;SC0,10,0,10;PU5,5;CI2,90;",
+            b"PU560,200;PD400,280,240,200,400,120,560,200;",
+        ),
+        (b"PU40,40;PD80,40;RO90;PR40,0;RO;PR40,0;", b"PU40,40;PD80,40,80,80,120,80;"),
+        (b"IP80,40,480,240;SC0,5,0,5;PU0,0;PD3,3;DF;PD400,200;", b"PU80,40;PD320,160,400,200;"),
+        (
+            b"IW80,40,320,240;PU0,80;PD400,80,400,200,0,200;",
+            b"PU80,80;PD320,80;PU320,200;PD80,200;",
+        ),
+        (b"IP0,0,400,400;SC0,10,0,10;IW2,1,6,9;IP80,0;PU0,5;PD10,5;", b"PU160,200;PD320,200;"),
+        (
+            b"IW120,0,200,320;PU160,160;CI120,90;",
+            b"PU200,240;PD160,280,120,240;PU120,80;PD160,40,200,80;",
+        ),
+    ],
+)
+def test_preview_configuration_matches_physical_plot(setup, physical, monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Preview reused converter clipping")
+
+    monkeypatch.setattr("svg2hpgl.hpgl.clip_segment", forbidden)
+
+    def render(commands):
+        return render_hpgl(b"IN;SP1;" + commands, page_size_mm=(20, 10), dpi=254)
+
+    assert render(setup) == render(physical)
+
+
+def test_preview_fits_clipped_ink_and_rejects_missing_or_empty_frames():
+    data = b"SP1;IW80,40,320,240;PU0,80;PD400,80;"
+    assert Image.open(BytesIO(render_hpgl(data, dpi=254))).size == (64, 4)
+    with pytest.raises(ConversionError, match="page-size-mm"):
+        render_hpgl(b"SP1;RO90;PD40,40;")
+    with pytest.raises(ConversionError, match="no drawable"):
+        render_hpgl(b"SP1;IW1200,0,1600,200;PU0,40;PD2000,40;", page_size_mm=(20, 10))
 
 
 @pytest.mark.parametrize(

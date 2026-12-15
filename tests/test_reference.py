@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from svg2hpgl import svg_to_hpgl
+from svg2hpgl import hpgl_to_svg, svg_to_hpgl
 from svg2hpgl.preview import render_hpgl
 
 pytestmark = [pytest.mark.preview, pytest.mark.reference]
@@ -41,7 +41,7 @@ def test_original_compass_matches_converted_plot(fixtures, tmp_path):
         assert ImageChops.subtract(source_mask, nearby).getbbox() is None
 
 
-def render_reference(data, page_mm, tmp_path):
+def render_reference(data, page_mm, tmp_path, origin_mm=(0, 0)):
     executable = os.environ.get("HP2XX") or shutil.which("hp2xx")
     if not executable:
         pytest.skip("hp2xx is required for the independent reference test")
@@ -60,13 +60,13 @@ def render_reference(data, page_mm, tmp_path):
             "-p",
             "4",
             "-x",
-            "0",
+            str(origin_mm[0] * 40),
             "-X",
-            str(page_mm[0] * 40),
+            str((origin_mm[0] + page_mm[0]) * 40),
             "-y",
-            "0",
+            str(origin_mm[1] * 40),
             "-Y",
-            str(page_mm[1] * 40),
+            str((origin_mm[1] + page_mm[1]) * 40),
             "-f",
             target.name,
             source.name,
@@ -81,6 +81,32 @@ def render_reference(data, page_mm, tmp_path):
     for mm, pixels in zip(page_mm, image.size, strict=True):
         assert mm * 10 <= pixels <= mm * 10 + 16
     return image
+
+
+@pytest.mark.parametrize(
+    "commands, origin",
+    [
+        (b"IP80,40,720,360;SC0,16,0,8;PU1,1;PD15,1,15,7,1,7,1,1;", (0, 0)),
+        (b"IP80,40,720,360;SC0,16,0,8;IW2,1,14,7;PU0,2;PD16,2,16,6,0,6;", (0, 0)),
+        (b"IW80,40,320,240;PU0,80;PD400,80,400,200,0,200;", (0, 0)),
+        (b"IP0,0,800,400;SC0,10,0,10,1;PU1,1;PD9,1,9,9;", (0, 0)),
+        (b"SC0,40,0,40,2;PU2,2;PD18,2,18,8;", (0, 0)),
+        # hp2xx rotates about (0, 0). The page frame supplies the corner offset.
+        (b"RO90;PU40,80;PD280,80,280,560;", (-20, 0)),
+        (b"RO180;PU40,80;PD280,80,280,360;", (-20, -10)),
+        (b"RO270;PU40,80;PD280,80,280,560;", (0, -10)),
+    ],
+)
+def test_hp2xx_configuration_survives_svg_round_trip(tmp_path, commands, origin):
+    ImageChops = pytest.importorskip("PIL.ImageChops")
+    page = (20, 10)
+    source = b"IN;SP1;" + commands + b"PU;SP0;"
+    flattened = svg_to_hpgl(hpgl_to_svg(source, page_size_mm=page))
+    before = render_reference(source, page, tmp_path / "source", origin)
+    after = render_reference(flattened, page, tmp_path / "roundtrip")
+    assert ImageChops.invert(before).getbbox()
+    assert before.size == after.size
+    assert ImageChops.difference(before, after).getbbox() is None
 
 
 def test_hp2xx_renders_export_at_true_size(fixtures, tmp_path):

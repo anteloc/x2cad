@@ -30,7 +30,7 @@ The Python API uses the same settings. The tolerance is fixed for this stage.
 | SVG `Q/q`, `T/t`, `C/c` and `S/s` | Resolve controls including reflected handles, transform them into millimeters and subdivide at the requested precision. |
 | HPGL `CI` | Draw a separate circle and return to the center with the previous pen state. A negative radius starts on the opposite side. |
 | HPGL `AA` and `AR` | Use an absolute or relative center. Positive sweep turns from +X toward +Y. The pen stays at the endpoint. |
-| HPGL `AT` and `RT` | Choose the arc through the intermediate point. Both relative offsets use the same starting point. Coincident and collinear points can produce a dot, line or circle. A collinear reversal requires clipping against a plotter window and fails explicitly. |
+| HPGL `AT` and `RT` | Choose the arc through the intermediate point. Both relative offsets use the same starting point. Coincident and collinear points can produce a dot, line or circle. A collinear reversal draws two outward segments to the [page or window](scaling.md), leaving a gap. It requires finite bounds. |
 | HPGL `BZ` and `BR` | Each set of three coordinate pairs describes a cubic. Relative controls use the start of that cubic. Its endpoint becomes the next start. |
 
 HPGL circles and arcs are already specified as chords. A 5° default angle

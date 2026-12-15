@@ -11,7 +11,7 @@ from fontTools.misc.bezierTools import (
 )
 from svgelements import Arc
 
-from .errors import ConversionError, UnsupportedFeatureError
+from .errors import ConversionError
 from .geometry import Point
 
 TOLERANCE_MM = 0.02
@@ -105,16 +105,11 @@ def three_point_kind(start: Point, via: Point, end: Point) -> str:
     if not math.isclose(ax * by, ay * bx, rel_tol=1e-14, abs_tol=1e-14):
         return "arc"
     if ax * bx + ay * by > 0:
-        raise UnsupportedFeatureError(
-            "Collinear AT/RT reversal requires picture-frame window limits"
-        )
+        return "rays"
     return "line"
 
 
 def three_point_arc(start: Point, via: Point, end: Point, chord: float) -> Iterator[Point]:
-    if three_point_kind(start, via, end) == "line":
-        yield end
-        return
     arc = Arc(start=start, control=via, end=end)
     vertices = list(circular_arc(start, tuple(arc.center), math.degrees(arc.sweep), chord))
     vertices[-1] = end
