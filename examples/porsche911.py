@@ -264,7 +264,7 @@ def wheel(view, center):
 # ---------------------------------------------------------------- sheet
 
 
-plot.comment("Sheet frame")
+plot.comment("Sheet frame", id="sheet-frame")
 plot.pen(PART)
 plot.rect((10, 10), (400, 277))
 
@@ -303,7 +303,8 @@ side_engine = s.smooth_union(
 )
 
 plot.comment(
-    "Left elevation: phantom front suspension, steering, fuel tank, spare wheel, batteries"
+    "Left elevation: phantom front suspension, steering, fuel tank, spare wheel, batteries",
+    id="le-phantom-front",
 )
 plot.pen(GREY)
 poly(SIDE, [(800, 380), (850, 700), (905, 695), (855, 375)])
@@ -328,10 +329,12 @@ rect(SIDE, (245, 335), (190, 170))
 poly(SIDE, [(1960, 300), (1990, 620)], closed=False)
 circ(SIDE, (1993, 650), 30)
 
-plot.comment("Left elevation: phantom seats, sculpted")
+plot.comment("Left elevation: phantom seats, sculpted", id="le-seats")
 s.outline(plot, side_seats)
 
-plot.comment("Left elevation: phantom transaxle, rear suspension, engine and silencer")
+plot.comment(
+    "Left elevation: phantom transaxle, rear suspension, engine and silencer", id="le-phantom-rear"
+)
 poly(
     SIDE,
     [
@@ -358,11 +361,11 @@ poly(SIDE, [(3690, 500), (3690, 780)], closed=False)
 rect(SIDE, (3500, 215), (600, 50))
 s.outline(plot, s.box(SIDE(3990, 330), (SIDE.len(230), SIDE.len(170)), round=SIDE.len(40)))
 
-plot.comment("Left elevation: body shell, sculpted with wheel arches cut out")
+plot.comment("Left elevation: body shell, sculpted with wheel arches cut out", id="le-body")
 plot.pen(BODY)
 s.outline(plot, side_body)
 
-plot.comment("Left elevation: side glazing, doors, lamps, bumpers")
+plot.comment("Left elevation: side glazing, doors, lamps, bumpers", id="le-details")
 glass(SIDE.pts(spline(SIDE_DLO)))
 plot.pen(PART)
 poly(SIDE, [(2340, 935), (2330, 1272)], closed=False)
@@ -384,11 +387,11 @@ rect(SIDE, (4115, 585), (70, 80))
 plot.pen(PART)
 poly(SIDE, [(4080, 285), (4205, 280), (4205, 320), (4080, 320)], closed=False)
 
-plot.comment("Left elevation: five-spoke wheels, spoke windows sculpted")
+plot.comment("Left elevation: five-spoke wheels, spoke windows sculpted", id="le-wheels")
 for x in (FRONT_AXLE, REAR_AXLE):
     wheel(SIDE, (x, HUB_Z))
 
-plot.comment("Left elevation: ground line, axle centerlines and main dimensions")
+plot.comment("Left elevation: ground line, axle centerlines and main dimensions", id="le-dims")
 plot.pen(THIN)
 plot.line(SIDE(-250, 0), SIDE(LENGTH + 250, 0))
 for x in (FRONT_AXLE, REAR_AXLE):
@@ -401,7 +404,7 @@ for (x0, x1), (f0, f1), text in zip(pairwise(xs), pairwise(feet), ("820", "2271"
 hdim(xs[0], xs[-1], 191, "4163")
 vdim(205, SIDE(0, HEIGHT)[1], 22, "1320", None, SIDE(2150, 0)[0])
 
-plot.comment("Left elevation: item balloons and title")
+plot.comment("Left elevation: item balloons and title", id="le-balloons")
 for n, at, target in (
     (12, (36, 260), SIDE(245, 380)),
     (11, (45, 260), SIDE(480, 500)),
@@ -452,7 +455,7 @@ plan_seats = s.union(
     ),
 )
 
-plot.comment("Plan: phantom wheels, brakes, front suspension and steering")
+plot.comment("Plan: phantom wheels, brakes, front suspension and steering", id="pl-phantom-front")
 plot.pen(GREY)
 for side in (1, -1):
     rect(PLAN, (FRONT_AXLE, side * TRACK_F / 2), (2 * TIRE_R, 185))
@@ -469,7 +472,7 @@ poly(PLAN, [(950, -40), (1350, -250), (1900, -360)], closed=False)
 circ(PLAN, (1350, -250), 22)
 rect(PLAN, (1905, -360), (40, 400))
 
-plot.comment("Plan: phantom fuel tank, spare wheel, batteries, gear shift")
+plot.comment("Plan: phantom fuel tank, spare wheel, batteries, gear shift", id="pl-phantom-tank")
 poly(PLAN, mirror([(880, 0), (880, 470), (960, 560), (1280, 560), (1300, 0)]))
 circ(PLAN, (440, 0), 300)
 circ(PLAN, (440, 0), 190)
@@ -478,10 +481,12 @@ for side in (1, -1):
 circ(PLAN, (1960, 0), 30)
 poly(PLAN, [(1990, 0), (2560, 0)], closed=False)
 
-plot.comment("Plan: phantom seats, sculpted")
+plot.comment("Plan: phantom seats, sculpted", id="pl-seats")
 s.outline(plot, plan_seats)
 
-plot.comment("Plan: phantom transaxle, drive shafts, rear suspension, oil tank")
+plot.comment(
+    "Plan: phantom transaxle, drive shafts, rear suspension, oil tank", id="pl-phantom-rear"
+)
 poly(PLAN, mirror([(2560, 0), (2560, 110), (2900, 140), (2960, 230), (3170, 230), (3170, 0)]))
 rect(PLAN, (2710, 0), (60, 1400))
 for side in (1, -1):
@@ -491,7 +496,7 @@ for side in (1, -1):
     poly(PLAN, [(2710, side * 200), (2710, side * 620), (REAR_AXLE, side * 575)])
 circ(PLAN, (2580, 600), 85)
 
-plot.comment("Plan: phantom flat-six engine, fan housing and silencer")
+plot.comment("Plan: phantom flat-six engine, fan housing and silencer", id="pl-engine")
 rect(PLAN, (3485, 0), (630, 190))
 for side, offset in ((1, 0), (-1, 40)):
     for x in (3300, 3418, 3536):
@@ -504,11 +509,13 @@ rect(PLAN, (3695, 0), (190, 260))
 rect(PLAN, (3815, 0), (30, 150))
 s.outline(plot, s.box(PLAN(3990, 0), (PLAN.len(220), PLAN.len(860)), round=PLAN.len(50)))
 
-plot.comment("Plan: body shell, sculpted from a core and four fender bulges")
+plot.comment("Plan: body shell, sculpted from a core and four fender bulges", id="pl-body")
 plot.pen(BODY)
 s.outline(plot, plan_body)
 
-plot.comment("Plan: front lid, glazing, roof, engine lid with grille, lamps, mirror")
+plot.comment(
+    "Plan: front lid, glazing, roof, engine lid with grille, lamps, mirror", id="pl-details"
+)
 plot.pen(THIN)
 poly(
     PLAN,
@@ -600,7 +607,7 @@ plot.polygon(PLAN.pts(ellipse_pts((1510, -830), 70, 40)))
 plot.pen(PART)
 poly(PLAN, [(4080, -310), (4205, -310), (4205, -350), (4080, -350)], closed=False)
 
-plot.comment("Plan: centerlines, section line B-B, rear track and overall width")
+plot.comment("Plan: centerlines, section line B-B, rear track and overall width", id="pl-dims")
 center_line(PLAN(-250, 0), PLAN(LENGTH + 250, 0))
 for x in (FRONT_AXLE, REAR_AXLE):
     center_line(PLAN(x, -880), PLAN(x, 880))
@@ -620,7 +627,7 @@ wheel_x = PLAN(REAR_AXLE, 0)[0]
 vdim(PLAN(0, -TRACK_R / 2)[1], PLAN(0, TRACK_R / 2)[1], right + 6, "1342", wheel_x, wheel_x)
 vdim(PLAN(0, -WIDTH / 2)[1], PLAN(0, WIDTH / 2)[1], right + 13, "1610", wheel_x, wheel_x)
 
-plot.comment("Plan: item balloons and title")
+plot.comment("Plan: item balloons and title", id="pl-balloons")
 for n, at, target in (
     (16, (71, 95.5), PLAN(FRONT_AXLE, -600)),
     (13, (137, 95.5), PLAN(2150, -330)),
@@ -655,7 +662,7 @@ front_face = s.smooth_union(
     k=FRONT.len(70),
 )
 
-plot.comment("Front elevation: phantom struts, lower arms and steering rack")
+plot.comment("Front elevation: phantom struts, lower arms and steering rack", id="fe-phantom")
 plot.pen(GREY)
 for side in (1, -1):
     poly(FRONT, [(side * 680, 330), (side * 560, 760)], closed=False)
@@ -663,7 +670,8 @@ for side in (1, -1):
 poly(FRONT, [(-420, 330), (420, 330)], closed=False)
 
 plot.comment(
-    "Front elevation: body, sculpted from body, cabin and fender faces; tires occluded by the body"
+    "Front elevation: body, sculpted from body, cabin and fender faces; tires occluded by the body",
+    id="fe-body",
 )
 plot.pen(BODY)
 s.outline(plot, front_body)
@@ -673,7 +681,7 @@ s.outline(plot, front_tires)
 plot.pen(THIN)
 s.hatch(plot, front_tires, 0.6, angle=45)
 
-plot.comment("Front elevation: headlamps, indicators, bumper, windscreen, mirror")
+plot.comment("Front elevation: headlamps, indicators, bumper, windscreen, mirror", id="fe-details")
 for side in (1, -1):
     plot.pen(PART)
     circ(FRONT, (side * 560, 640), 89)
@@ -692,7 +700,7 @@ poly(FRONT, [(80, 915), (350, 1010)], closed=False)
 poly(FRONT, [(660, 960), (855, 990)], closed=False)
 plot.polygon(FRONT.pts(ellipse_pts((905, 1000), 55, 40)))
 
-plot.comment("Front elevation: ground, centerline, overall width and front track")
+plot.comment("Front elevation: ground, centerline, overall width and front track", id="fe-dims")
 plot.line(FRONT(-1100, 0), FRONT(1100, 0))
 center_line(FRONT(0, -60), FRONT(0, HEIGHT + 150))
 fx = [FRONT(u, 0)[0] for u in (-WIDTH / 2, -TRACK_F / 2, TRACK_F / 2, WIDTH / 2)]
@@ -773,13 +781,16 @@ shroud = (
     & s.box(ENGINE(0, 300), (ENGINE.len(900), ENGINE.len(406)))
 ) - (intakes[0] | intakes[1]).grow(0.4)
 
-plot.comment("Section B-B: crankcase, sculpted and hatched, crank cavity and cylinder openings cut")
+plot.comment(
+    "Section B-B: crankcase, sculpted and hatched, crank cavity and cylinder openings cut",
+    id="bb-crankcase",
+)
 plot.pen(PART)
 s.outline(plot, crankcase)
 plot.pen(THIN)
 s.hatch(plot, crankcase, 1.0, angle=45)
 
-plot.comment("Section B-B: cylinder heads and cam housings, sculpted and hatched")
+plot.comment("Section B-B: cylinder heads and cam housings, sculpted and hatched", id="bb-heads")
 for sign in (1, -1):
     casting = head(sign)
     plot.pen(PART)
@@ -787,7 +798,7 @@ for sign in (1, -1):
     plot.pen(THIN)
     s.hatch(plot, casting, 1.0, angle=-45)
 
-plot.comment("Section B-B: finned cylinders, walls hatched")
+plot.comment("Section B-B: finned cylinders, walls hatched", id="bb-cylinders")
 for sign in (1, -1):
     for v0 in (42, -49):
         x0, x1 = sorted((ENGINE(sign * 82, 0)[0], ENGINE(sign * 200, 0)[0]))
@@ -801,7 +812,7 @@ for sign in (1, -1):
         for v_in, v_out in ((49, 63), (-49, -63)):
             plot.line(ENGINE(sign * u, v_in), ENGINE(sign * u, v_out))
 
-plot.comment("Section B-B: crankshaft at 90 degrees, connecting rods and pistons")
+plot.comment("Section B-B: crankshaft at 90 degrees, connecting rods and pistons", id="bb-crank")
 THROW, ROD, PIN = 35.2, 127.8, 34.0  # Crank radius, rod length, piston pin to crown
 plot.pen(PART)
 s.outline(plot, s.capsule(ENGINE(0, -THROW), ENGINE(0, THROW), ENGINE.len(42)))
@@ -831,7 +842,7 @@ for sign in (1, -1):
     for ring in (6, 11, 16):
         plot.line(ENGINE(crown - sign * ring, -41.5), ENGINE(crown - sign * ring, 41.5))
 
-plot.comment("Section B-B: valves, springs, rocker arms and camshafts")
+plot.comment("Section B-B: valves, springs, rocker arms and camshafts", id="bb-valves")
 for sign in (1, -1):
     for index, (angle, radius) in enumerate(VALVES):
         a = math.radians(angle)
@@ -870,7 +881,8 @@ for sign in (1, -1):
     circ(ENGINE, (sign * 322, 0), 4)
 
 plot.comment(
-    "Section B-B: intake runners with throttle bodies and air boxes, exhaust ports to heat exchangers"
+    "Section B-B: intake runners with throttle bodies and air boxes, exhaust ports to heat exchangers",
+    id="bb-ports",
 )
 plot.pen(PART)
 for part in (*intakes, *exhausts):
@@ -879,7 +891,9 @@ plot.pen(THIN)
 for sign in (1, -1):
     circ(ENGINE, (sign * 232, -142), 16)
 
-plot.comment("Section B-B: cooling air shroud, sculpted shell, and cooling air flow")
+plot.comment(
+    "Section B-B: cooling air shroud, sculpted shell, and cooling air flow", id="bb-shroud"
+)
 plot.pen(PART)
 s.outline(plot, shroud)
 plot.pen(AIR)
@@ -898,7 +912,7 @@ for path in (
 plot.pen(THIN)
 plot.text(ENGINE(0, 214), "COOLING AIR FROM FAN", size=1.5, anchor="bottom")
 
-plot.comment("Section B-B: centerlines, bore and stroke")
+plot.comment("Section B-B: centerlines, bore and stroke", id="bb-dims")
 center_line(ENGINE(-370, 0), ENGINE(370, 0))
 center_line(ENGINE(0, -150), ENGINE(0, 200))
 vdim(ENGINE(0, -42)[1], ENGINE(0, 42)[1], ENGINE(-145, 0)[0], "BORE 84", size=1.6)
@@ -916,7 +930,7 @@ hdim(
     size=1.6,
 )
 
-plot.comment("Section B-B: item balloons and title")
+plot.comment("Section B-B: item balloons and title", id="bb-balloons")
 for n, at, target in (
     (26, (405.5, 170), ENGINE(307, 212)),
     (28, (405.5, 162), ENGINE(335, 150)),
@@ -975,7 +989,7 @@ PARTS = [
     "COOLING AIR SHROUD",
 ]
 
-plot.comment("Parts list")
+plot.comment("Parts list", id="parts-list")
 TOP, ROW = 90, 4.6
 rows = (len(PARTS) + 1) // 2
 bottom = TOP - 5 - rows * ROW
@@ -1014,7 +1028,7 @@ DATA = [
     ("TRACK F / R", "1360 / 1342"),
 ]
 
-plot.comment("Technical data table")
+plot.comment("Technical data table", id="data-table")
 X0, X1, XM, TOP, ROW = 352, 408, 374, 276, 5.0
 bottom = TOP - 6 - len(DATA) * ROW
 plot.pen(PART)
@@ -1030,7 +1044,7 @@ for i, (label, value) in enumerate(DATA):
     plot.text((X0 + 1.2, y), label, size=1.5, anchor="left")
     plot.text((XM + 1.2, y), value, size=1.5, anchor="left")
 
-plot.comment("General notes")
+plot.comment("General notes", id="notes")
 plot.pen(THIN)
 for i, text in enumerate(
     (
@@ -1043,7 +1057,7 @@ for i, text in enumerate(
 ):
     plot.text((252, 73 - i * 4.2), text, size=2.0 if i == 0 else 1.6)
 
-plot.comment("Title block with first-angle projection symbol")
+plot.comment("Title block with first-angle projection symbol", id="title-block")
 plot.pen(PART)
 plot.rect((250, 10), (160, 36))
 plot.line((250, 28), (410, 28))

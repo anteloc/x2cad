@@ -86,6 +86,7 @@ def commands(data: bytes) -> list[Command]:
                 raise ConversionError(f"{name} is invalid inside polygon mode")
             if name == "DT":
                 end_label, print_end, pos = terminator(text, pos)
+                result.append(Command(name, (), start, end_label))  # Readers already applied it.
             else:
                 end = text.find(end_label, pos)
                 if end < 0:
@@ -151,6 +152,11 @@ def commands(data: bytes) -> list[Command]:
 
 
 def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
+    return interpret(data, page).require_ink()
+
+
+def interpret(data: bytes, page: Frame | None = None) -> Drawing:
+    """Read the drawing, which may be empty."""
     coordinates = Coordinates(page)
     polygons = Polygons()
     labels = Labels()
@@ -200,8 +206,8 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
 
     for command in commands(data):
         name, values = command.name, command.values
-        if name == "CO":
-            continue  # Comments do not change the drawing.
+        if name in {"CO", "DT"}:
+            continue  # Comments do not draw, and the tokenizer applied DT.
         labels.observe(name, values)
         if name in {"IN", "DF"}:
             polygons = Polygons()
@@ -300,7 +306,7 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
             for x, y in zip(values[::2], values[1::2]):
                 move(coordinates.physical(resolve(x, y, not absolute)))
     finish()
-    return Drawing(strokes, page).require_ink()
+    return Drawing(strokes, page)
 
 
 def _pairs(stroke):

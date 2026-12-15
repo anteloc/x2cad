@@ -11,6 +11,7 @@ from tinycss2.color3 import parse_color
 from .errors import ConversionError
 from .geometry import UNITS_PER_MM, page_size
 from .hpgl import _pairs, commands, read_hpgl
+from .sections import check_id, implicit_id
 
 # Label origins (LO) by position of the anchor point on the text.
 ANCHORS = {
@@ -82,15 +83,26 @@ class Plot:
         self.page = page_size((width, height))
         self._body: list[str] = []
         self._max_pen = 1
+        self._ids: set[str] = set()
 
-    def comment(self, text: str) -> None:
-        """Describe the commands that follow with a CO comment on its own line of the HPGL."""
+    def comment(self, text: str, *, id: str | None = None) -> None:
+        """Start a section: a CO comment on its own line names the commands that follow.
+
+        The section id defaults to a slug of the text. Pass `id` to keep it when the text changes.
+        """
         if not isinstance(text, str) or not text or not all(" " <= c <= "~" for c in text):
             raise ConversionError("comment must be a nonempty string of printable ASCII characters")
         if '"' in text:
             raise ConversionError("comment cannot contain double quotes, which delimit CO")
+        if "{#" in text:
+            raise ConversionError("Pass the section id as id=, not as {#...} in the comment")
+        key = implicit_id(text) if id is None else check_id(id)
+        if key in self._ids:
+            raise ConversionError(f"Section id {key!r} is already used. Pass a distinct id=")
+        self._ids.add(key)
         newline = "" if self._body and self._body[-1].endswith("\n") else "\n"
-        self._body.append(f'{newline}CO "{text}";\n')
+        suffix = "" if id is None else f" {{#{id}}}"
+        self._body.append(f'{newline}CO "{text}{suffix}";\n')
 
     def pen(self, number: int, *, color=None, width: float | None = None) -> None:
         """Select a pen. Pens 1–7 default to black, red, green, yellow, blue, magenta, cyan."""

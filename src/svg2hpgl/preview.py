@@ -337,8 +337,8 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
     labels = Labels()
     # Pass validated tokens directly. ezdxf's tokenizer misses sign separators.
     for command in validated:
-        if command.name == "CO":
-            continue  # Comments do not change the drawing.
+        if command.name in {"CO", "DT"}:
+            continue  # Comments do not draw, and the tokenizer applied DT.
         labels.observe(command.name, command.values)
         if command.name in LABEL_COMMANDS:
             plotter = interpreter.plotter
@@ -490,10 +490,21 @@ def render_hpgl(
     dpi: int = 300,
     page_size_mm: tuple[float, float] | None = None,
     grid_mm: float | None = None,
+    background: bytes | None = None,
 ) -> bytes:
-    """Rasterize raw HPGL directly with ezdxf/PyMuPDF, independently of conversion."""
+    """Rasterize raw HPGL directly with ezdxf/PyMuPDF, independently of conversion.
+
+    A `background` program is drawn faded behind, on its frame, to show where the drawing sits.
+    """
     frame = Frame.page(page_size_mm) if page_size_mm is not None else None
-    image, ink = _hpgl_image(hpgl, frame, dpi)
+    if background is None:
+        image, ink = _hpgl_image(hpgl, frame, dpi)
+    else:
+        Image, ImageChops, _ = _image_modules()
+        behind, ink = _hpgl_image(background, frame, dpi)
+        image, _ = _hpgl_image(hpgl, frame or ink, dpi)
+        faded = Image.blend(behind, Image.new("RGB", behind.size, "white"), 0.8)
+        image = ImageChops.darker(faded, image)
     if grid_mm is not None:
         image = _grid(image, frame or ink, dpi, grid_mm)
     return _png(image, dpi)

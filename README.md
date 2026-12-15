@@ -171,6 +171,32 @@ An agent can view the images, correct the script and run it again. The
 [hpgl-dsl skill](.agents/skills/hpgl-dsl/SKILL.md) documents the loop and every
 method for agents. [The house example](examples/house.py) uses all of them.
 
+### Work on sections
+
+Each comment starts a section that runs to the next comment. A section's id is
+`{#id}` at the end of the comment, set with `plot.comment("Front lamps", id="fe-lamps")`.
+Without one, the id is a slug of the comment, `front-lamps`. Ids stay the same
+when sections move or their commands change. The `sections` commands work on
+one or more sections of any HPGL file. `-s` selects by id, by index or by part
+of a title:
+
+```sh
+uv run svg2hpgl sections list examples/porsche911.hgl            # ids, pens and ink bounds
+uv run svg2hpgl sections show examples/porsche911.hgl -s bb-valves
+uv run --extra preview svg2hpgl sections render examples/porsche911.hgl -s "Section B-B" -o b-b.png
+uv run svg2hpgl sections extract examples/porsche911.hgl -s fe-details -o part.hgl
+uv run svg2hpgl sections replace examples/porsche911.hgl part.hgl -o fixed.hgl
+uv run svg2hpgl sections diff examples/porsche911.hgl fixed.hgl
+```
+
+`render` draws the selection over the faded page, or alone with `--isolate`.
+`extract` keeps the pen and fill state the selection needs, and reduces every
+other section to a stub that draws nothing. `replace` puts back only the
+sections that were edited, matched by id. When `draw` overwrites a file, it
+lists the sections that changed, were added, removed or moved, or now draw
+differently because of state another section sets. `stamp` writes implicit
+ids into a file's comments.
+
 ## Sculpt organic shapes
 
 The sculpt DSL handles irregular, artistic forms. Shapes are signed distance

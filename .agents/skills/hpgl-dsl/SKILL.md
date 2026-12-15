@@ -1,6 +1,6 @@
 ---
 name: hpgl-dsl
-description: 'Draw pictures as HP-GL/2 plotter files by writing Python with the svg2hpgl Plot DSL, then render, inspect and fix them in a loop. Use when asked to draw, plot, sketch or illustrate something as HPGL, HP-GL/2 or for a pen plotter, or to change a drawing script that assigns a Plot to `plot`. Covers the draw command, millimeter coordinates (origin bottom left, Y up), every Plot method and the HPGL it emits, the summary warnings and the grid preview.'
+description: 'Draw pictures as HP-GL/2 plotter files by writing Python with the svg2hpgl Plot DSL, then render, inspect and fix them in a loop. Use when asked to draw, plot, sketch or illustrate something as HPGL, HP-GL/2 or for a pen plotter, or to change a drawing script that assigns a Plot to `plot`. Covers the draw command, millimeter coordinates (origin bottom left, Y up), every Plot method and the HPGL it emits, the summary warnings, the grid preview, and fixing one named section at a time with stable ids (sections list, show, render, extract, replace, diff).'
 ---
 
 # Draw HP-GL/2 with Python
@@ -19,7 +19,7 @@ For organic or artistic shapes such as hands, figures, trees or landscapes, use 
 3. Read the summary on stdout, then view both images with your image reader:
    - `name.png`: the page as plotted.
    - `name-grid.png`: the same page over a millimeter grid. Lines are every 10 mm and every fifth line is darker. The axes are labeled in page millimeters with Y up, so you can read off coordinates for fixes.
-4. Compare the image with what was asked. Fix the script and run it again until the drawing is right.
+4. Compare the image with what was asked. Fix the script and run it again until the drawing is right. On a redraw, `draw` also lists the sections the fix changed (see [Fix one part at a time](#fix-one-part-at-a-time)).
 
 A Python error, including an invalid `Plot` argument, prints a traceback that names your script's line. No files are written in that case.
 
@@ -48,7 +48,7 @@ plot = Plot(width, height)   # page size in mm; pen 1 (black, 0.35 mm) is select
 
 | Call | Draws | HPGL |
 | --- | --- | --- |
-| `plot.comment("Orange sun with rays")` | Nothing. Labels the commands that follow on its own line of the `.hgl` file. Printable ASCII without double quotes. | `CO` |
+| `plot.comment("Orange sun with rays", id="sun")` | Nothing. Starts a section: labels the commands that follow on its own line of the `.hgl` file. Printable ASCII without double quotes. `id` (optional) names the section stably, as `{#sun}` at the end of the comment. | `CO` |
 | `plot.pen(n, color=None, width=None)` | Selects pen `n` (1–255) and sets its color (CSS name, `"#rrggbb"` or `(r, g, b)`) and width in mm for this pen from now on. Pens 1–7 default to black, red, green, yellow, blue, magenta, cyan at 0.35 mm. | `PC` `PW` `SP` |
 | `plot.line(p1, p2, ...)` | Open polyline | `PU` `PD` |
 | `plot.polygon([p1, p2, p3, ...], fill=False, outline=True)` | Closed polygon | `PM` `FP` `EP` |
@@ -74,7 +74,7 @@ from svg2hpgl import Plot
 plot = Plot(60, 45)
 plot.comment("Frame")
 plot.rect((5, 5), (50, 30))
-plot.comment("Orange hatched sun with eight rays")
+plot.comment("Orange hatched sun with eight rays", id="sun")
 plot.pen(2, color="orange", width=0.5)
 plot.fill_style("hatch", spacing=0.8, angle=45)
 plot.circle((30, 20), 8, fill=True)
@@ -91,8 +91,47 @@ See [examples/house.py](../../../examples/house.py) for every method and [its gr
 
 ## Tips
 
-- Start each part of the picture with `plot.comment(...)` saying what it is. The `.hgl` file then reads as named sections, which helps you find the commands for a part when a fix is needed.
+- Start each part of the picture with `plot.comment(...)` saying what it is. The `.hgl` file then reads as named sections that the `sections` commands below can list, render and compare.
 - Use Python for structure: functions for repeated parts (`def tree(x, y, size): ...`), loops for rows and rings, `math` for angles and slopes.
 - Work out shared points with code, for example where a chimney meets a roof slope, instead of guessing. Then check them on the grid preview.
 - For a physical pen plotter, prefer `fill_style("hatch")` to solid fills, and keep the spacing at or above the pen width.
 - For the underlying command semantics, see the [hpgl2 skill](../hpgl2/SKILL.md).
+
+## Fix one part at a time
+
+Each `plot.comment(...)` starts a section, which runs to the next comment. Every section has an id:
+
+- `id="fe-lamps"` gives an explicit id, written as `{#fe-lamps}` at the end of the comment. It survives moves, edits and new titles. Use short ids such as `view-part` for the sections you will iterate on, and grep the script for the id to find a section's code.
+- Without `id`, the id is a slug of the comment, as for Markdown headings: `Front elevation: lamps` becomes `front-elevation-lamps`. It survives moves and edits of the commands, but not a new title.
+- Ids must be unique in a plot, so `plot.comment` raises an error on a repeated id or comment. Pass a distinct `id=`.
+
+A selection `-s SECTION` is a section id, a 1-based index or part of a title, ignoring case, and can repeat. For example, `-s "Front elevation"` selects every section of that view.
+
+```sh
+uv run svg2hpgl sections list name.hgl                    # id, line, bytes, pens and ink bounds of each section
+uv run svg2hpgl sections show name.hgl -s fe-lamps         # the section's HPGL
+uv run --extra preview svg2hpgl sections render name.hgl -s fe-lamps -o lamps.png             # over the faded page
+uv run --extra preview svg2hpgl sections render name.hgl -s fe-lamps --isolate --dpi 300 -o lamps.png  # alone, cropped
+```
+
+- **Find the part to fix.** Compare a region of the grid preview with the ink bounds in `sections list`. Then render the section to confirm that it is the one that draws there.
+- **Check what a fix touched.** When `draw` overwrites an earlier `.hgl`, it prints the sections that differ. A status is one of these:
+  - `changed`: the commands differ.
+  - `added` or `removed`.
+  - `moved`: the section is in a new place in the order.
+  - `affected`: the commands are the same, but the section draws differently because it relies on a pen or fill style set by a changed section.
+
+  If a section changed that you did not mean to change, undo that edit. To fix an `affected` section, select its pen and fill style at its start, so that it stands alone.
+
+  ```text
+  sections: 1 changed, 34 unchanged
+    changed  fe-lamps  Front elevation: headlamps, indicators, bumper, windscreen, mirror
+  ```
+- **Edit the HPGL directly.** Do this for raw HPGL or for parallel work on separate parts:
+  1. `sections extract FILE -s SECTION -o part.hgl` writes the selection with the state it needs. Every other section becomes a stub that draws nothing. Render it and fix it on its own.
+  2. `sections replace FILE part.hgl [-o OUT]` puts back the sections you edited, matched by id. Stubs and unchanged sections are ignored.
+  3. `sections diff OLD NEW` compares two files the same way `draw` does.
+
+  For a file drawn from a script, fix the script instead, because `draw` overwrites the `.hgl`.
+- **Pin the ids of a raw file.** `sections stamp FILE` writes every implicit id into its comment, so that the ids survive new titles.
+- **Limit.** A section that starts with a relative move depends on where the previous section left the pen. `Plot` sections always start with an absolute move.

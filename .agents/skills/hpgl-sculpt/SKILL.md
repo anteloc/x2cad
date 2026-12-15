@@ -16,6 +16,8 @@ uv run --extra preview --extra sculpt svg2hpgl draw name.py
 ```
 View `name.png` and `name-grid.png`, fix the script and run it again. The grid labels page millimeters with Y up, which is the same coordinate system as the shapes.
 
+Give each part its own `plot.comment(..., id="part")`. You can then render one part over the faded page, or alone, and `draw` lists the parts each fix changed. See [Fix one part at a time](../hpgl-dsl/SKILL.md#fix-one-part-at-a-time).
+
 ## Building a form
 
 1. **Skeleton.** Run `stroke` through joint points for every limb, finger, branch or neck, with one diameter per joint, tapering toward the tips. Read the joint positions off the grid preview.
