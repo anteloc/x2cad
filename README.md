@@ -7,7 +7,8 @@ the drawing before and after conversion.
 The converter supports curves, [repeated SVG elements styled with CSS](docs/svg-reuse.md),
 [colored pens](#pens-and-color), [filled shapes and hatching](#solid-fills-and-hatching)
 and [outlined text](docs/text.md).
-You can also [draw HP-GL/2 with Python](#draw-with-python), a loop built for agents.
+You can also [draw HP-GL/2 with Python](#draw-with-python), a loop built for agents,
+and [sculpt organic shapes](#sculpt-organic-shapes) for artistic drawings.
 See the [feature matrix and measured results](docs/feasibility.md) and
 [tested exports from Cairo, Chiplotle3 and vpype](docs/interoperability.md).
 
@@ -169,6 +170,37 @@ uv run --extra preview svg2hpgl draw examples/house.py
 An agent can view the images, correct the script and run it again. The
 [hpgl-dsl skill](.agents/skills/hpgl-dsl/SKILL.md) documents the loop and every
 method for agents. [The house example](examples/house.py) uses all of them.
+
+## Sculpt organic shapes
+
+The sculpt DSL handles irregular, artistic forms. Shapes are signed distance
+fields built from strokes through joint points and from blobs. Smooth unions
+blend them like clay, and `pull` and `wobble` warp them. `outline`, `hatch` and
+`contours` ink them on an ordinary `Plot`. Install it with the `sculpt` extra.
+
+```python
+from svg2hpgl import Plot
+from svg2hpgl import sculpt as s
+
+plot = Plot(120, 160)
+finger = s.stroke([(45, 86), (42, 100), (40.5, 110), (39.5, 118)], [10, 9, 8.2, 7.6])
+hand = s.smooth_union(s.box((60, 66), (46, 50), round=16), finger, k=3.5)
+s.outline(plot, hand)
+s.hatch(plot, hand, 1.2, 35)
+```
+
+```sh
+uv run --extra preview --extra sculpt svg2hpgl draw examples/sculpt-hands.py
+```
+
+![A hand deformed from an ellipse next to one built from strokes](examples/sculpt-hands.png)
+
+[The hand comparison](examples/sculpt-hands.py) builds the left hand by pulling
+an ellipse and the right one from strokes and smooth unions.
+[The tree](examples/sculpt-tree.py) adds wobbly blobs, engraved contour lines
+and occlusion by subtraction. The
+[hpgl-sculpt skill](.agents/skills/hpgl-sculpt/SKILL.md) documents the method
+for agents.
 
 ## Render and compare
 

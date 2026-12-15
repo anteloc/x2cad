@@ -7,6 +7,8 @@ description: 'Draw pictures as HP-GL/2 plotter files by writing Python with the 
 
 Write a Python script that builds a `Plot`. The `draw` command runs it, writes the HP-GL/2 program and renders two PNGs for you to inspect. Each `Plot` call emits one to three native HP-GL/2 commands, so the `.hgl` file is a readable trace of your code.
 
+For organic or artistic shapes such as hands, figures, trees or landscapes, use the [hpgl-sculpt skill](../hpgl-sculpt/SKILL.md). It builds on this `Plot`.
+
 ## The loop
 
 1. Write `name.py`. It must assign the drawing to a module-level variable named `plot`.
