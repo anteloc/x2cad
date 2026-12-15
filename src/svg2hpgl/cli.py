@@ -21,9 +21,7 @@ def _page_option(parser: argparse.ArgumentParser) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(
-        description="Convert monochrome line drawings between SVG and raw HP-GL/2."
-    )
+    parser = argparse.ArgumentParser(description="Convert drawings between SVG and raw HP-GL/2.")
     subcommands = parser.add_subparsers(dest="command", required=True)
     for name, description in (
         ("to-hpgl", "Convert SVG to raw HPGL"),

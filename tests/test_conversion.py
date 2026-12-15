@@ -78,7 +78,8 @@ def test_absolute_lengths_without_viewbox_and_numeric_opacity():
         <line x2="1in" y2="12.7mm" stroke-opacity="1.0"/>
         <line x2="1cm" stroke-opacity="0.0"/>
     </svg>"""
-    assert svg_to_hpgl(svg) == b"IN;SP1;PA;PU0,1016;PD1016,508;PU;SP0;\n"
+    # Default SVG stroke width is one CSS pixel (25.4 / 96 mm).
+    assert svg_to_hpgl(svg) == b"IN;SP1;PA;PW0.26458333,1;PU0,1016;PD1016,508;PU;SP0;\n"
 
 
 def test_missing_geometry_does_not_inherit_the_viewport():
@@ -146,10 +147,10 @@ def test_deselection_pen_gaps_and_initialization():
         "<text>hello</text>",
         '<image href="x.png"/>',
         '<rect width="2" height="2" fill="black"/>',
-        '<line x2="5" stroke="red"/>',
+        '<line x2="5" stroke="rgba(255,0,0,.4)"/>',
         '<line x2="5" stroke-dasharray="1 2"/>',
         '<line x2="5" filter="url(#f)"/>',
-        '<path d="M0 0 C1 1 2 2 3 3" stroke="blue"/>',
+        '<path d="M0 0 C1 1 2 2 3 3" stroke="url(#ink)"/>',
         '<rect width="3" height="3" rx="1" fill="black"/>',
         '<style>@import "external.css";</style><line x2="5"/>',
     ],

@@ -1,4 +1,4 @@
-"""Strict interpreter and deterministic writer for monochrome line drawings."""
+"""Strict interpreter and deterministic writer for raw plotter drawings."""
 
 import math
 import re
@@ -13,7 +13,8 @@ from .coordinates import (
 )
 from .curves import TOLERANCE_MM, bezier_points, circular_arc, three_point_arc, three_point_kind
 from .errors import ConversionError, UnsupportedFeatureError
-from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing, Frame, Point
+from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing, Frame, Point, Trace
+from .pens import PEN_COMMANDS, Pens, PenWriter, validate_pen
 
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
 _COMMAND = re.compile(r"[a-zA-Z]{2}")
@@ -21,7 +22,7 @@ _ARC_PARAMETERS = {"CI": 1, "AA": 3, "AR": 3, "AT": 4, "RT": 4}
 _SUPPORTED = {
     "IN",
     "DF",
-    "SP",
+    *PEN_COMMANDS,
     "PA",
     "PR",
     "PU",
@@ -90,8 +91,8 @@ def commands(data: bytes) -> list[Command]:
             raise ConversionError(f"{name} takes no parameters (byte {start})")
         if name in CONFIGURATION:
             validate_configuration(name, values, start)
-        if name == "SP" and (len(values) > 1 or (values and values[0] not in (0, 1))):
-            raise UnsupportedFeatureError(f"Only SP0 and SP1 are supported (byte {start})")
+        if name in PEN_COMMANDS:
+            validate_pen(name, values, start)
         if name in {"PA", "PR", "PU", "PD"} and len(values) % 2:
             raise ConversionError(f"Unpaired coordinate in {name} at byte {start}")
         if name in _ARC_PARAMETERS:
@@ -115,25 +116,34 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
     strokes = []
     active = []
     position = (0.0, 0.0)
-    absolute, down, selected = True, False, False
+    absolute, down = True, False
+    pens = Pens()
+    active_pen = None
 
     def finish():
         if active:
-            strokes.append(tuple((x / UNITS_PER_MM, y / UNITS_PER_MM) for x, y in active))
+            points = tuple((x / UNITS_PER_MM, y / UNITS_PER_MM) for x, y in active)
+            strokes.append(Trace(points, active_pen))
             active.clear()
+
+    def begin(start):
+        nonlocal active_pen
+        pen = pens.current(coordinates)
+        if active and (active[-1] != start or active_pen != pen):
+            finish()
+        if not active:
+            active_pen = pen
+            active.append(start)
 
     def move(target: Point):
         nonlocal position
-        if down and selected:
+        if down and pens.selected:
             visible = clip_segment(position, target, coordinates.bounds)
             if visible is None:
                 finish()
             else:
                 start, end = visible
-                if active and active[-1] != start:
-                    finish()
-                if not active:
-                    active.append(start)
+                begin(start)
                 active.append(end)
                 if end != target:
                     finish()
@@ -150,18 +160,20 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
         if name == "IN":
             finish()
             coordinates = Coordinates(page)
+            pens = Pens(pens.selected)
             position, absolute, down = (0.0, 0.0), True, False
         elif name in CONFIGURATION or name == "DF":
             coordinates.configure(name, values)
             if name == "DF":
                 absolute = True
-        elif name == "SP":
-            finish()
-            selected = bool(values and values[0] == 1)
+        elif name in PEN_COMMANDS:
+            if name == "SP":
+                finish()
+            pens.configure(name, values)
         elif name == "CI":
             finish()
             radius, chord = values
-            if selected:
+            if pens.selected:
                 previous = position
                 center = coordinates.user(position)
                 start = (center[0] + radius, center[1])
@@ -182,7 +194,7 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
             end = resolve(u, v, name == "RT")
             start = coordinates.user(position)
             kind = three_point_kind(start, via, end)
-            if kind == "line" or not down or not selected:
+            if kind == "line" or not down or not pens.selected:
                 move(coordinates.physical(end))
             elif kind == "rays":
                 target = coordinates.physical(end)
@@ -211,12 +223,12 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
             elif name == "PD":
                 down = True
                 if (
-                    selected
+                    pens.selected
                     and not active
                     and not values
                     and clip_segment(position, position, coordinates.bounds)
                 ):
-                    active.append(position)
+                    begin(position)
             for x, y in zip(values[::2], values[1::2]):
                 move(coordinates.physical(resolve(x, y, not absolute)))
     finish()
@@ -224,10 +236,12 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
 
 
 def write_hpgl(drawing: Drawing) -> bytes:
-    output = ["IN;SP1;PA;"]
-    for stroke in drawing.require_ink().strokes:
+    pens = PenWriter(drawing.require_ink().traces)
+    output = ["IN;", f"NP{pens.size};" if pens.size > 2 else "", "SP1;PA;"]
+    for trace in drawing.traces:
+        output.append(pens.select(trace.pen))
         points = []
-        for point in stroke:
+        for point in trace.points:
             if any(not math.isfinite(v) or abs(v * UNITS_PER_MM) > MAX_COORDINATE for v in point):
                 raise ConversionError("Drawing exceeds the HPGL coordinate range")
             points.append(",".join(str(round(v * UNITS_PER_MM)) for v in point))

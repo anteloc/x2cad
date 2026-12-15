@@ -13,9 +13,10 @@ from xml.etree import ElementTree as ET
 from .coordinates import CONFIGURATION, Coordinates, extend_rays
 from .curves import chord_count, three_point_kind
 from .errors import ConversionError, PreviewError
-from .geometry import MITER_LIMIT, PEN_WIDTH_MM, Frame
+from .geometry import MITER_LIMIT, UNITS_PER_MM, Frame
 from .hpgl import commands
 from .io import atomic_write
+from .pens import PEN_COMMANDS, Pens
 from .svg import prepare_svg
 
 MAX_PIXELS = 64_000_000
@@ -32,7 +33,12 @@ def _image_modules():
 def _pixel_size(frame: Frame, dpi: int) -> tuple[int, int]:
     if not isinstance(dpi, int) or isinstance(dpi, bool) or dpi <= 0:
         raise ConversionError("DPI must be a positive integer")
-    size = (max(1, round(frame.width * dpi / 25.4)), max(1, round(frame.height * dpi / 25.4)))
+
+    # Subtracting padded bounds can put a half-pixel just below the rounding threshold.
+    def pixels(mm):
+        return max(1, round(round(mm * dpi / 25.4, 9)))
+
+    size = pixels(frame.width), pixels(frame.height)
     if size[0] * size[1] > MAX_PIXELS:
         raise PreviewError("Preview exceeds 64 million pixels; lower the DPI or page size")
     return size
@@ -129,6 +135,7 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
         from ezdxf.addons.hpgl2.interpreter import Interpreter
         from ezdxf.addons.hpgl2.plotter import Plotter
         from ezdxf.addons.hpgl2.tokenizer import Command
+        from ezdxf.colors import RGB
         from ezdxf.math import Vec2
         from ezdxf.math.clipping import CohenSutherlandLineClipping2d
     except ImportError as exc:
@@ -196,7 +203,18 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
         def __init__(self, backend):
             super().__init__(backend)
             self.page = PlotPage(frame)
+            self.pens = Pens()
+            self.ink = None
             backend.set_bounds(self.page.bounds)
+
+        def prepare_pen(self):
+            pen = self.pens.current(self.page)
+            if self.ink != pen:
+                self.backend.finish_stroke(self.properties)
+                self.ink = pen
+                self.set_current_pen(pen.index)
+                self.properties.pen_color = RGB(*pen.rgb)
+                self.properties.pen_width = pen.width
 
         def configure(self, name, values):
             location = self.page_location
@@ -241,9 +259,9 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
         # ezdxf 1.4 ignores IN, DF, empty SP and isolated PD dots.
         def cmd_in(self, args):
             recorder.finish_stroke(self.plotter.properties)
-            pen = self.plotter.properties.pen_index
+            pen = self.plotter.pens.selected
             self.plotter = ProfilePlotter(recorder)
-            self.plotter.set_current_pen(pen)
+            self.plotter.pens.selected = pen
 
         def cmd_ci(self, args):
             recorder.finish_stroke(self.plotter.properties)
@@ -253,10 +271,6 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
         def cmd_df(self, args):
             self.plotter.configure("DF", ())
             self.plotter.set_absolute_mode()
-
-        def cmd_sp(self, args):
-            recorder.finish_stroke(self.plotter.properties)
-            super().cmd_sp(args or [b"0"])
 
         def cmd_pu(self, args):
             recorder.finish_stroke(self.plotter.properties)
@@ -274,9 +288,15 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
     interpreter = ProfileInterpreter(plotter)
     # Pass validated tokens directly. ezdxf's tokenizer misses sign separators.
     for command in validated:
-        if command.name in CONFIGURATION:
+        if command.name in PEN_COMMANDS:
+            if command.name == "SP":
+                recorder.finish_stroke(interpreter.plotter.properties)
+            interpreter.plotter.pens.configure(command.name, command.values)
+        elif command.name in CONFIGURATION:
             interpreter.plotter.configure(command.name, command.values)
         else:
+            if command.name not in {"IN", "DF", "PU"}:
+                interpreter.plotter.prepare_pen()
             args = [str(int(v) if v.is_integer() else v).encode("ascii") for v in command.values]
             interpreter.run([Command(command.name, args)])
     if interpreter.errors or interpreter.not_implemented_commands:
@@ -285,15 +305,10 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
         )
     recorder.finish_stroke(interpreter.plotter.properties)
     player = recorder.player()
-    box = player.bbox()
-    if not box.has_data:
-        raise ConversionError("Input contains no drawable geometry")
-    pad = PEN_WIDTH_MM / 2
-    frame = Frame(
-        box.extmin.x / 40 - pad,
-        box.extmin.y / 40 - pad,
-        box.size.x / 40 + 2 * pad,
-        box.size.y / 40 + 2 * pad,
+    frame = Frame.ink(
+        (p.x / UNITS_PER_MM, p.y / UNITS_PER_MM, properties.pen_width)
+        for _, properties, data in player.recordings()
+        for p in data.vertices()
     )
     return player, frame
 
@@ -327,13 +342,14 @@ def _hpgl_image(hpgl: bytes, frame: Frame | None, dpi: int):
                     for p in data.vertices()
                 ]
                 width = properties.pen_width * mm_to_pt
+                color = tuple(v / 255 for v in properties.pen_color)
                 if len(points) == 1:
                     shape.draw_circle(points[0], width / 2)
-                    shape.finish(color=None, fill=(0, 0, 0))
+                    shape.finish(color=None, fill=color)
                 else:
                     closed = points[0] == points[-1]
                     shape.draw_polyline(points[:-1] if closed else points)
-                    shape.finish(width=width, closePath=closed)
+                    shape.finish(color=color, width=width, closePath=closed)
             shape.commit()
             # PyMuPDF exposes joins but no miter limit. Set it in the PDF graphics state.
             stream = page.get_contents()[0]

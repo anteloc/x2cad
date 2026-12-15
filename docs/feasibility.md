@@ -2,7 +2,7 @@
 
 ## Verdict
 
-**Feasible for the documented monochrome drawing subset.** The prototype
+**Feasible for the documented drawing subset.** The prototype
 converts in both directions through a Python API and CLI, preserves physical
 scale, approximates [curves with bounded error](curves.md) and produces paired raster previews.
 
@@ -22,11 +22,12 @@ scaling and windowing references.
 | --- | --- | --- |
 | SVG geometry | `line`, `polyline`, `polygon`, `rect`, rounded corners, `circle`, `ellipse`, `path` with `M/L/H/V/Z/A/C/S/Q/T` and relative forms | Exact curve primitives in the output |
 | Coordinates | Absolute lengths, physical dimensions, root `viewBox`, aspect-ratio meet/none, affine/group transforms | Percentage lengths, nested viewports, slice/clipping |
-| Painting | Black solid strokes, unfilled geometry, presentation attributes, embedded and inline CSS, inheritance, visibility and `currentColor` | Other colors, fills, partial transparency, dashes, markers, masks, filters, CSS at-rules |
+| Painting | Opaque solid strokes, unfilled geometry, presentation attributes, embedded and inline CSS, inheritance, visibility and `currentColor` | Fills, partial transparency, dashes, markers, masks, filters, CSS at-rules |
 | Structure | Root SVG, groups, `defs`, local `use` of shapes, groups and other instances, descriptive metadata, legacy `baseProfile` | Symbol viewports, external references, text, raster images, scripts |
-| HPGL | `IN`, `DF`, `SP0`/`SP1`, `PA`, `PR`, `PU`, `PD`, `CI`, `AA`, `AR`, `AT`, `RT`, `BZ`, `BR` with case-insensitive commands, optional semicolons, sign separators and real input coordinates | Device setup such as `PS`, fills, labels, encoded polylines, other pens, PCL wrappers |
+| HPGL | `IN`, `DF`, `SP0`/`SP1`, `PA`, `PR`, `PU`, `PD`, `CI`, `AA`, `AR`, `AT`, `RT`, `BZ`, `BR` with case-insensitive commands, optional semicolons, sign separators and real input coordinates | Device setup such as `PS`, fills, labels, encoded polylines, PCL wrappers |
+| Pens | `SP`, `NP`, `PC`, `PW`, `WU`, RGB and metric or relative widths | Physical pen replacement and device-specific palettes |
 | HPGL coordinates | `IP`, `IR`, all three `SC` types, `IW` centerline clipping, `RO` quarter turns and explicit page bounds | Device hard margins, PCL picture-frame setup, clipping the full pen footprint |
-| Output | Deterministic absolute integer HPGL and SVG with 0.35 mm black strokes, a miter limit of 5 and closed loops | Original XML hierarchy, command spelling, stroke appearance, unspecified margins |
+| Output | Deterministic absolute integer HPGL and SVG with physical pen widths, a miter limit of 5 and closed loops | Original XML hierarchy, command spelling, stroke appearance, unspecified margins |
 | Previews | Independent geometry interpretation, PNG, shared physical frame, overlays and differences | Hardware-specific clipping, paper transport, actual pen mechanics |
 
 Empty drawings and unpaired HPGL coordinates fail explicitly. Standalone input
@@ -37,7 +38,7 @@ keeping the scaling points, orientation and pen state. Pen 0 is transparent.
 
 ## Measured results
 
-On Apple Silicon macOS with CPython 3.13.9, all 181 core tests and 67 preview
+On Apple Silicon macOS with CPython 3.13.9, all 192 core tests and 69 preview
 tests passed, including independent renders with GNU hp2xx 3.4.4 and librsvg 2.62.0. The built
 wheel also worked outside the checkout in two clean environments, one with
 the preview extra and one with only the core dependencies.
@@ -112,13 +113,13 @@ may change antialiasing without changing geometric correctness.
 The most time-consuming surprises were permissive library behavior and
 physical framing. The [first interoperability stage](interoperability.md),
 [curve stage](curves.md), [SVG references and styling stage](svg-reuse.md)
-and [HPGL scaling and windowing stage](scaling.md) are complete. Multiple
-pens and stroke widths come next.
+[HPGL scaling and windowing stage](scaling.md) and [pen support](../README.md#pens-and-color)
+are complete.
 
 | Next increment | Expected relative effort | Evidence needed before expansion |
 | --- | --- | --- |
-| Multiple pens and stroke widths | Medium | Explicit mapping and width units, separate geometry and appearance checks |
-| Fills and text | Large, uncertain | Defined fill and hatching behavior, font policy and appearance criteria |
+| Fills | Large | Winding rules, clipping and hatch spacing |
+| Text | Large | Font policy, glyph metrics and placement |
 
 Continue red–green–refactor for each increment. Extend both the feature matrix and
 independent validation corpus before advertising a new capability.

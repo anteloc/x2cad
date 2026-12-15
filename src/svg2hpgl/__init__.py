@@ -19,7 +19,7 @@ __all__ = [
 
 
 def svg_to_hpgl(svg: str) -> bytes:
-    """Convert monochrome, unfilled SVG strokes to raw ASCII HP-GL/2."""
+    """Convert SVG strokes to raw ASCII HP-GL/2 with physical pen widths."""
     return write_hpgl(read_svg(svg))
 
 

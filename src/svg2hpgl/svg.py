@@ -13,7 +13,7 @@ from tinycss2.color3 import parse_color
 
 from .curves import bezier_points, svg_arc_points
 from .errors import ConversionError, UnsupportedFeatureError
-from .geometry import MITER_LIMIT, PEN_WIDTH_MM, Drawing, Frame, number
+from .geometry import BLACK, MITER_LIMIT, PEN_WIDTH_MM, Drawing, Frame, Pen, Trace, number
 from .styles import INITIAL, computed_style, opaque, stroke_attributes, stylesheet
 
 SVG_NS = "http://www.w3.org/2000/svg"
@@ -188,12 +188,13 @@ def _apply_paint(element: ET.Element, tag: str, style: dict[str, str], label: st
         return False
     if stroke == "currentcolor":
         stroke = style["color"]
-    if parse_color(stroke) != (0, 0, 0, 1):
-        raise UnsupportedFeatureError(f"Only opaque black strokes are supported on {label}")
+    color = parse_color(stroke)
+    if color is None or color == "currentColor" or color.alpha != 1:
+        raise UnsupportedFeatureError(f"Expected an opaque stroke color on {label}")
     if style["stroke-dasharray"] != "none":
         raise UnsupportedFeatureError(f"Dashed stroke on {label}")
     element.set("fill", "none")
-    element.set("stroke", "black")
+    element.set("stroke", "#" + bytes(round(v * 255) for v in color[:3]).hex())
     element.set("stroke-width", number(width))
     element.attrib.update(stroke_attributes(style, label))
     return True
@@ -264,6 +265,11 @@ def prepare_svg(text: str) -> tuple[ET.Element, Frame]:
             raise UnsupportedFeatureError(f"Unsupported SVG element {label}")
         element = ET.Element(source.tag)
         for key, value in source.attrib.items():
+            if key == "data-hpgl-pen":
+                if not re.fullmatch(r"[0-9]{1,3}", value) or not 1 <= int(value) <= 255:
+                    raise ConversionError(f"Invalid data-hpgl-pen on {label}")
+                element.set(key, value)
+                continue
             if key in INITIAL or key in {"style", "id", "class"} or key.startswith(("{", "data-")):
                 continue
             if key not in _GEOMETRY[tag] and key != "transform":
@@ -303,9 +309,9 @@ def read_svg(text: str) -> Drawing:
     prepared, frame = prepare_svg(text)
     strokes = []
 
-    def finish(points, cap):
+    def finish(points, cap, pen):
         if len(points) > 1 and (any(p != points[0] for p in points) or cap != "butt"):
-            strokes.append(tuple(points))
+            strokes.append(Trace(tuple(points), pen))
 
     try:
         document = SVG.parse(
@@ -319,6 +325,12 @@ def read_svg(text: str) -> Drawing:
                 continue
             active = []
             cap = element.values.get("stroke-linecap", "butt")
+            width = element.implicit_stroke_width * 25.4 / 96
+            if math.isclose(width, PEN_WIDTH_MM, abs_tol=0.00001):
+                width = PEN_WIDTH_MM
+            rgb = tuple(bytes.fromhex(element.stroke.hex[1:]))
+            index = element.values.get("data-hpgl-pen")
+            pen = Pen(rgb, width, int(index) if index else None)
 
             def physical(point, matrix=element.transform):
                 x, y = matrix.point_in_matrix_space(point)
@@ -329,7 +341,7 @@ def read_svg(text: str) -> Drawing:
 
             for segment in element.segments(transformed=False):
                 if isinstance(segment, Move):
-                    finish(active, cap)
+                    finish(active, cap, pen)
                     active = [physical(segment.end)]
                 elif isinstance(segment, (CubicBezier, QuadraticBezier)):
                     active.extend(bezier_points([physical(p) for p in segment]))
@@ -346,7 +358,7 @@ def read_svg(text: str) -> Drawing:
                         active[-1] = end
                     else:
                         active.append(end)
-            finish(active, cap)
+            finish(active, cap, pen)
     except (ValueError, TypeError, IndexError, ArithmeticError) as exc:
         if isinstance(exc, ConversionError):
             raise
@@ -365,7 +377,8 @@ def write_svg(drawing: Drawing, frame: Frame) -> str:
             "stroke-miterlimit": str(MITER_LIMIT),
         },
     )
-    for stroke in drawing.require_ink().strokes:
+    for trace in drawing.require_ink().traces:
+        stroke, pen = trace.points, trace.pen
         points = [(x - frame.x, frame.y + frame.height - y) for x, y in stroke]
         dot = all(point == stroke[0] for point in stroke)
         closed = not dot and stroke[0] == stroke[-1]
@@ -379,9 +392,11 @@ def write_svg(drawing: Drawing, frame: Frame) -> str:
         attributes = {
             "d": data + " Z" if closed else data,
             "fill": "none",
-            "stroke": "black",
-            "stroke-width": number(PEN_WIDTH_MM),
+            "stroke": "black" if pen.rgb == BLACK else "#" + bytes(pen.rgb).hex(),
+            "stroke-width": number(pen.width),
         }
+        if pen.index and (pen.index != 1 or pen.rgb != BLACK):
+            attributes["data-hpgl-pen"] = str(pen.index)
         if dot:
             attributes["stroke-linecap"] = "round"
         ET.SubElement(root, "path", attributes)

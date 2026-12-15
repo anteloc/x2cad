@@ -1,10 +1,10 @@
 # svg2hpgl
 
-Convert simple monochrome line drawings between SVG and raw HP-GL/2, preserving
+Convert drawings between SVG and raw HP-GL/2, preserving
 physical size. Optional PNG previews let you inspect either format and compare
 the drawing before and after conversion.
 
-The prototype supports unfilled black strokes, including circular arcs,
+The prototype supports opaque color strokes, including circular arcs,
 ellipses, Bézier curves and [repeated SVG elements styled with CSS](docs/svg-reuse.md).
 See the [feature matrix and measured results](docs/feasibility.md) and
 [tested exports from Cairo, Chiplotle3 and vpype](docs/interoperability.md).
@@ -40,7 +40,7 @@ SVG inputs need explicit absolute `width` and `height`. Supported units are `px`
 `mm`, `cm`, `in`, `pt`, `pc`, and `q`. Unitless lengths use SVG user units. CSS
 pixels are 1/96 inch. HPGL uses 40 plotter units/mm.
 
-Use visible black strokes and `fill="none"`. SVG supports lines, polylines,
+Use opaque strokes and `fill="none"`. SVG supports lines, polylines,
 polygons, rectangles with or without rounded corners, circles, ellipses and
 paths including `A`, `C`, `S`, `Q`, `T` and their relative forms. Groups and
 affine transforms are supported. A local `<use href="#id">` can repeat a shape,
@@ -66,10 +66,27 @@ Without a page size, HPGL-to-SVG fits visible ink at its original physical scale
 with half a pen width of padding. Supply `--page-size-mm` to keep margins and clip
 to the page. A nonzero rotation, percentage scaling points or a scale that relies
 on the default page corners requires a page size. Use the same dimensions for
-conversion and preview. Reconstructed SVG strokes are 0.35 mm wide with a miter limit of 5.
+conversion and preview. Reconstructed SVG strokes default to 0.35 mm with a miter limit of 5.
 HPGL joins the ends of a stroke that returns to its starting point. This can
-change how an open SVG path looks at that point. Original stroke styling,
+change how an open SVG path looks at that point. Original caps and joins,
 document structure and blank page dimensions are not round-tripped.
+
+## Pens and color
+
+The [pen example](examples/pens.svg) uses three opaque RGB colors and four
+widths. [Compare the two renders](artifacts/pens.png). The writer reserves
+pen 1 for black and assigns other colors from 2 in first-use order. It sends
+`NP` to size the palette, `PC` for RGB, `SP` to select and `PW` for widths in mm.
+Color plots require a palette-capable interpreter. A physical plotter needs
+matching pens installed. Black 0.35 mm artwork keeps the short single-pen stream.
+
+On input, pen 0 stays transparent. Unspecified pens 1–7 default to black,
+red, green, yellow, blue, magenta and cyan. Higher numbers through 255 default
+to black. SVG paths retain nondefault pen IDs in `data-hpgl-pen`.
+`WU1` makes widths percentages of the P1–P2 diagonal and requires both points
+or a page size. `WU0` restores metric widths. We approximate a device hairline
+(`PW0`) with one plotter unit. For nonuniform SVG transforms we use the
+area-equivalent width, multiplying by the square root of the absolute determinant.
 
 ## Render and compare
 

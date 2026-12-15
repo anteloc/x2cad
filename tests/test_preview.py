@@ -13,6 +13,16 @@ pytestmark = pytest.mark.preview
 Image = pytest.importorskip("PIL.Image")
 
 
+def test_pen_colors_and_widths_have_physical_extent():
+    data = b"SP2;PW2;PU40,40;PD80,40;PU;SP5;PW1;PU360,40;PD400,40;"
+    for png in (render_hpgl(data, dpi=254), render_svg(hpgl_to_svg(data), dpi=254)):
+        image = Image.open(BytesIO(png))
+        assert image.size == (105, 20)
+        assert image.getpixel((15, 2)) == (255, 0, 0)
+        assert image.getpixel((95, 10)) == (0, 0, 255)
+        assert image.getpixel((95, 2)) == (255, 255, 255)
+
+
 @given(st.lists(st.integers(-2000, 2000), min_size=4, max_size=4))
 def test_segment_clipping_agrees_with_independent_ezdxf_algorithm(values):
     from ezdxf.math import Vec2
@@ -166,6 +176,7 @@ def test_miters_longer_than_five_pen_widths_are_beveled():
         ("camera.svg", (90, 60), 254),
         ("camera.hgl", (90, 60), 254),
         ("compass.svg", (80, 80), 254),
+        ("pens.svg", (70, 40), 254),
         ("alpine-lake.hgl", (100, 60), 254),
     ],
 )
