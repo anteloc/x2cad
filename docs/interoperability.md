@@ -32,8 +32,9 @@ bounds matched the expected physical dimensions within pen padding.
 ## What changed
 
 - The SVG reader accepts the legacy root `baseProfile` attribute and empty
-  `defs`. Populated definitions can contain styles or references and still
-  fail explicitly.
+  `defs`. It also handles [local references and embedded styles](svg-reuse.md).
+  A regression test hides the six line elements in the vpype export with a
+  stylesheet inside `defs` and verifies that the four other strokes remain.
 - Both HPGL interpreters handle `DF`. It restores absolute coordinates while
   preserving pen selection, position and contact with the page.
 - The preview joins consecutive drawing commands into one stroke. A pen-down
@@ -59,7 +60,7 @@ extra ink only within the maximum miter reach at those locations.
 
 Run the following from the repository root after following the
 [preview](../README.md#render-and-compare) and
-[hp2xx](../README.md#development-and-validation) setup instructions.
+[reference renderer](../README.md#development-and-validation) setup instructions.
 Ordinary tests read the saved fixtures and need no exporter packages.
 
 ```sh

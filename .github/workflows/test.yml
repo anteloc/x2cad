@@ -34,8 +34,9 @@ jobs:
         with:
           python-version: '3.13'
       - run: sudo apt-get update
-      - run: sudo apt-get install -y libcairo2 hp2xx
+      - run: sudo apt-get install -y libcairo2 hp2xx librsvg2-bin
       - run: command -v hp2xx
+      - run: command -v rsvg-convert
       - run: uv sync --locked --extra preview
       - run: mkdir -p artifacts
       - run: uv run --no-sync pytest -m preview --basetemp=artifacts/pytest

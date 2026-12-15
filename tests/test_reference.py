@@ -1,4 +1,4 @@
-"""Independent GNU hp2xx reference, required in the preview CI job."""
+"""Independent hp2xx and librsvg renders, required in the preview CI job."""
 
 import os
 import shutil
@@ -7,8 +7,38 @@ import subprocess
 import pytest
 
 from svg2hpgl import svg_to_hpgl
+from svg2hpgl.preview import render_hpgl
 
 pytestmark = [pytest.mark.preview, pytest.mark.reference]
+
+
+def test_original_compass_matches_converted_plot(fixtures, tmp_path):
+    """Render the raw source without passing through our SVG preprocessing."""
+    executable = shutil.which("rsvg-convert")
+    if not executable:
+        pytest.skip("rsvg-convert is required for the independent SVG test")
+    Image = pytest.importorskip("PIL.Image")
+    ImageChops = pytest.importorskip("PIL.ImageChops")
+    ImageFilter = pytest.importorskip("PIL.ImageFilter")
+    source = fixtures.parents[1] / "examples/compass.svg"
+    expected, actual = tmp_path / "librsvg.png", tmp_path / "hpgl.png"
+    subprocess.run(
+        [executable, "-d", "254", "-p", "254", "-b", "white", "-o", expected, source],
+        check=True,
+    )
+    plot = svg_to_hpgl(source.read_text())
+    actual.write_bytes(render_hpgl(plot, dpi=254, page_size_mm=(80, 80)))
+    masks = []
+    for path in (expected, actual):
+        with Image.open(path) as image:
+            assert image.size == (800, 800)
+            mask = image.convert("L").point(lambda value: 255 if value < 128 else 0)
+            assert mask.getbbox() == (48, 48, 752, 752)
+            masks.append(mask)
+    before, after = masks
+    for source_mask, target_mask in ((before, after), (after, before)):
+        nearby = target_mask.filter(ImageFilter.MaxFilter(3))
+        assert ImageChops.subtract(source_mask, nearby).getbbox() is None
 
 
 def render_reference(data, page_mm, tmp_path):

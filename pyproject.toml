@@ -9,6 +9,7 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "cssselect2>=0.8,<1",
     "defusedxml>=0.7.1,<1",
     "fonttools>=4.50,<5",
     "svgelements>=1.9.6,<2",
@@ -34,7 +35,7 @@ build-backend = "uv_build"
 testpaths = ["tests"]
 markers = [
     "preview: requires the preview extra and native Cairo",
-    "reference: requires the independent hp2xx executable",
+    "reference: requires hp2xx or rsvg-convert for independent renders",
 ]
 
 [tool.ruff]

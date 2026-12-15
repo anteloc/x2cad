@@ -13,7 +13,7 @@ The implementation was developed through failing tests followed by the minimum
 working conversion, rendering, state, validation, and CLI changes. The specification
 references were the repository's [SVG skill](../.agents/skills/svg/SKILL.md) and
 [HP-GL/2 skill](../.agents/skills/hpgl2/SKILL.md), including their coordinate,
-path, basic-shape, initialization, and pen-movement references.
+path, basic-shape, document structure, styling, initialization and pen-movement references.
 
 ## Supported profile
 
@@ -21,8 +21,8 @@ path, basic-shape, initialization, and pen-movement references.
 | --- | --- | --- |
 | SVG geometry | `line`, `polyline`, `polygon`, `rect`, rounded corners, `circle`, `ellipse`, `path` with `M/L/H/V/Z/A/C/S/Q/T` and relative forms | Exact curve primitives in the output |
 | Coordinates | Absolute lengths, physical dimensions, root `viewBox`, aspect-ratio meet/none, affine/group transforms | Percentage lengths, nested viewports, slice/clipping |
-| Painting | Black solid strokes, unfilled geometry, presentation attributes and inline declarations, inherited paint/visibility | Other colors, fills, partial transparency, dashes, markers, masks, filters |
-| Structure | Root SVG, groups, empty `defs`, descriptive metadata, legacy `baseProfile` | `use`, populated `defs`, symbols, stylesheets, text, raster images, scripts |
+| Painting | Black solid strokes, unfilled geometry, presentation attributes, embedded and inline CSS, inheritance, visibility and `currentColor` | Other colors, fills, partial transparency, dashes, markers, masks, filters, CSS at-rules |
+| Structure | Root SVG, groups, `defs`, local `use` of shapes, groups and other instances, descriptive metadata, legacy `baseProfile` | Symbol viewports, external references, text, raster images, scripts |
 | HPGL | `IN`, `DF`, `SP0`/`SP1`, `PA`, `PR`, `PU`, `PD`, `CI`, `AA`, `AR`, `AT`, `RT`, `BZ`, `BR` with case-insensitive commands, optional semicolons, sign separators and real input coordinates | Device setup such as `PS`, scaling/windowing, fills, labels, encoded polylines, other pens, PCL wrappers |
 | Output | Deterministic absolute integer HPGL and SVG with 0.35 mm black strokes, a miter limit of 5 and closed loops | Original XML hierarchy, command spelling, stroke appearance, unspecified margins |
 | Previews | Independent geometry interpretation, PNG, shared physical frame, overlays and differences | Hardware-specific clipping, paper transport, actual pen mechanics |
@@ -34,8 +34,8 @@ plotting. Pen 0 is transparent.
 
 ## Measured results
 
-On Apple Silicon macOS with CPython 3.13.9, all 106 core tests and 43 preview
-tests passed, including independent renders with GNU hp2xx 3.4.4. The built
+On Apple Silicon macOS with CPython 3.13.9, all 140 core tests and 46 preview
+tests passed, including independent renders with GNU hp2xx 3.4.4 and librsvg 2.62.0. The built
 wheel also worked outside the checkout in two clean environments, one with
 the preview extra and one with only the core dependencies.
 
@@ -63,6 +63,7 @@ combination. No physical plotter was tested.
 | Candidate | Finding | Decision |
 | --- | --- | --- |
 | svgelements 1.9.6 | The default parser can ignore errors, approximate physical units and interpret unknown colors as black. Rotated rectangles can retain a pending transform. | Validate SVG features and normalize lengths first. Use the library's transformed segments for geometry and enable parsing errors. |
+| cssselect2 0.10.1 and tinycss2 | The selector matcher orders rules by specificity and source order. The CSS parser exposes declaration priority. | Resolve the cascade before rendering. Start a fresh selector scope for each local instance. |
 | vpype 1.15.0 | Reading the line fixture worked. Export with `device='generic'` required a configured plotter and paper combination. | Use a small deterministic writer for the six-command stream. |
 | ezdxf 1.4.5 | Its interpreter ignores `IN` and `DF`. Empty `SP`, isolated dots and sign separators need adaptation. It splits strokes at command boundaries. | Use a strict interpreter for conversion. For previews, join ezdxf's recordings until the pen lifts or changes, then rasterize with PyMuPDF. |
 | PyMuPDF 1.28.2 | A page with either dimension below one point can reset both dimensions, affecting fitted horizontal and vertical lines. | Render on a page at least one point wide and high, then crop to the requested pixel grid without scaling. |
@@ -71,15 +72,16 @@ combination. No physical plotter was tested.
 
 The HPGL converter and renderer share a tokenizer, chord counts and
 three-point degeneracy checks. They interpret pen movement and evaluate curves
-separately. The SVG converter and renderer share feature validation, then
-svgelements and CairoSVG interpret geometry separately. A shared validation
-bug could affect both paths. Hand-derived geometry expectations and hp2xx
-supply additional checks. The [interoperability study](interoperability.md)
+separately. The SVG converter and renderer share validation, style resolution
+and reference expansion. Then svgelements and CairoSVG interpret geometry
+separately. To catch errors in those shared steps, the [compass test](svg-reuse.md)
+compares a librsvg render of the untouched SVG with the generated HPGL.
+Hand-derived coordinates and hp2xx supply additional checks. The [interoperability study](interoperability.md)
 adds six original files produced by Cairo, Chiplotle3 and vpype.
 
 ## Reproduce the evidence
 
-Follow the [preview and hp2xx setup instructions](../README.md#development-and-validation)
+Follow the [preview and reference setup instructions](../README.md#development-and-validation)
 before running the following commands from the repository root.
 
 ```sh
@@ -104,12 +106,12 @@ may change antialiasing without changing geometric correctness.
 ## Effort and roadmap
 
 The most time-consuming surprises were permissive library behavior and
-physical framing. The [first interoperability stage](interoperability.md) and
-[curve stage](curves.md) are complete. SVG references and styling come next.
+physical framing. The [first interoperability stage](interoperability.md),
+[curve stage](curves.md) and [SVG references and styling stage](svg-reuse.md)
+are complete. HPGL scaling and windowing come next.
 
 | Next increment | Expected relative effort | Evidence needed before expansion |
 | --- | --- | --- |
-| SVG references and wider styling | Medium–large | Correct inheritance and cascade, local `use` instances, visibility and nested transforms |
 | HPGL scaling and windowing | Medium–large | Stateful `IP/SC/IW/RO` fixtures, clipping boundaries and page semantics checked against another interpreter |
 | Multiple pens and stroke widths | Medium | Explicit mapping and width units, separate geometry and appearance checks |
 | Fills and text | Large, uncertain | Defined fill and hatching behavior, font policy and appearance criteria |

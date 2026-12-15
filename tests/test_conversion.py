@@ -151,7 +151,7 @@ def test_deselection_pen_gaps_and_initialization():
         '<line x2="5" filter="url(#f)"/>',
         '<path d="M0 0 C1 1 2 2 3 3" stroke="blue"/>',
         '<rect width="3" height="3" rx="1" fill="black"/>',
-        '<style>line { display:none }</style><line x2="5"/>',
+        '<style>@import "external.css";</style><line x2="5"/>',
     ],
 )
 def test_unsupported_svg_is_not_silently_discarded(body):

@@ -39,8 +39,8 @@ def test_export_pairs_agree_on_every_plotted_stroke(fixtures, svg, hpgl, page, c
 def test_vpype_profile_and_empty_definitions_are_harmless(fixtures):
     svg = (fixtures / "exports/vpype-peaks.svg").read_text()
     assert svg_to_hpgl(svg).startswith(b"IN;SP1;PA;PU1000,2680;PD3600,5920,5240,4040,6760,6680,")
-    with pytest.raises(UnsupportedFeatureError):
-        svg_to_hpgl(svg.replace("<defs/>", "<defs><style>line{display:none}</style></defs>"))
+    styled = svg.replace("<defs/>", "<defs><style>line{display:none}</style></defs>")
+    assert len(read_hpgl(svg_to_hpgl(styled)).strokes) == 4
 
 
 def test_vpype_relative_moves_and_parking_position(fixtures):

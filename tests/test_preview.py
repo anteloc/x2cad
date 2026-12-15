@@ -74,6 +74,27 @@ def test_css_pixels_do_not_change_physical_size_with_dpi():
         assert Image.open(BytesIO(render_svg(svg, dpi=dpi))).size == (dpi, dpi // 2)
 
 
+def test_styled_instances_render_like_explicit_physical_lines():
+    source = svg_document("""
+        <defs><line id="tick" x2="6"/></defs>
+        <style>
+          use { stroke-width: 1; stroke: currentColor }
+          .narrow { stroke-width: 0.5 }
+          .skip { display: none }
+        </style>
+        <g transform="translate(2 2)">
+          <use href="#tick" x="1"/>
+          <use href="#tick" class="narrow" x="9" y="4"/>
+          <use href="#tick" class="skip" y="6"/>
+        </g>
+    """)
+    explicit = svg_document("""
+        <line x1="3" x2="9" y1="2" y2="2" stroke-width="1"/>
+        <line x1="11" x2="17" y1="6" y2="6" stroke-width="0.5"/>
+    """)
+    assert render_svg(source, dpi=254) == render_svg(explicit, dpi=254)
+
+
 def test_hpgl_initialization_deselection_and_dots():
     data = b"IN;SP1;PU40,40;PD80,40;SP0;PA400,400;SP1;IN;PD40,40;PU200,200;PD;PU;"
     image = Image.open(BytesIO(render_hpgl(data, dpi=254, page_size_mm=(20, 20))))
@@ -125,6 +146,7 @@ def test_miters_longer_than_five_pen_widths_are_beveled():
         ("cairo-curve.svg", (80, 50), 254),
         ("camera.svg", (90, 60), 254),
         ("camera.hgl", (90, 60), 254),
+        ("compass.svg", (80, 80), 254),
     ],
 )
 def test_export_comparisons_preserve_ink_in_both_directions(
@@ -132,10 +154,9 @@ def test_export_comparisons_preserve_ink_in_both_directions(
 ):
     from PIL import ImageChops, ImageFilter
 
-    folder = (
-        fixtures.parents[1] / "examples" if filename.startswith("camera.") else fixtures / "exports"
-    )
-    source = folder / filename
+    source = fixtures / "exports" / filename
+    if not source.exists():
+        source = fixtures.parents[1] / "examples" / filename
     if source.suffix == ".svg":
         target = tmp_path / "plot.hgl"
         target.write_bytes(svg_to_hpgl(source.read_text()))

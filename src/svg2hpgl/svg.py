@@ -5,7 +5,7 @@ import re
 from io import StringIO
 from xml.etree import ElementTree as ET
 
-import tinycss2
+from cssselect2 import ElementWrapper
 from defusedxml import ElementTree as SafeET
 from defusedxml.common import DefusedXmlException
 from svgelements import SVG, Arc, Close, CubicBezier, Move, Path, QuadraticBezier, Shape
@@ -14,8 +14,12 @@ from tinycss2.color3 import parse_color
 from .curves import bezier_points, svg_arc_points
 from .errors import ConversionError, UnsupportedFeatureError
 from .geometry import MITER_LIMIT, PEN_WIDTH_MM, Drawing, Frame, number
+from .styles import INITIAL, computed_style, opaque, stroke_attributes, stylesheet
 
 SVG_NS = "http://www.w3.org/2000/svg"
+_XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
+_MAX_INSTANCE_NODES = 100_000
+_MAX_DEPTH = 128
 _NUMBER = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
 _LENGTH = re.compile(rf"\s*({_NUMBER})(mm|cm|in|pt|pc|px|q)?\s*", re.IGNORECASE)
 _FACTORS = {
@@ -28,24 +32,10 @@ _FACTORS = {
     "pc": 25.4 / 6,
     "q": 0.25,
 }
-_PAINT = {
-    "fill",
-    "stroke",
-    "stroke-width",
-    "color",
-    "fill-opacity",
-    "stroke-opacity",
-    "opacity",
-    "display",
-    "visibility",
-    "stroke-linecap",
-    "stroke-linejoin",
-    "stroke-miterlimit",
-    "stroke-dasharray",
-}
 _GEOMETRY = {
     "svg": {"width", "height", "viewBox", "preserveAspectRatio", "version", "baseProfile"},
     "g": set(),
+    "use": {"href", "x", "y", "width", "height"},
     "line": {"x1", "x2", "y1", "y2"},
     "polyline": {"points"},
     "polygon": {"points"},
@@ -68,7 +58,6 @@ _LENGTH_ATTRS = {
     "r",
     "rx",
     "ry",
-    "stroke-width",
 }
 
 
@@ -129,6 +118,112 @@ def _validate_path(data: str, label: str) -> None:
         raise ConversionError(f"Invalid path data on {label}") from exc
 
 
+def _normalize_geometry(element: ET.Element, tag: str, label: str) -> bool:
+    _validate_transform(element.attrib.get("transform", ""))
+    if "viewBox" in element.attrib:
+        box = _numbers(element.attrib["viewBox"])
+        if len(box) != 4 or box[2] <= 0 or box[3] <= 0:
+            raise ConversionError("viewBox requires four numbers and positive dimensions")
+    if "preserveAspectRatio" in element.attrib:
+        if not re.fullmatch(
+            r"(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max))(?:\s+(?:meet|slice))?",
+            element.attrib["preserveAspectRatio"].strip(),
+        ):
+            raise ConversionError("Invalid preserveAspectRatio")
+        if "slice" in element.attrib["preserveAspectRatio"]:
+            raise UnsupportedFeatureError("preserveAspectRatio slice requires clipping support")
+    auto_lengths = {"width", "height"} if tag == "use" else {"rx", "ry"}
+    for key in _LENGTH_ATTRS & element.attrib.keys():
+        if key in auto_lengths and element.get(key) == "auto":
+            del element.attrib[key]
+            continue
+        value = length_mm(element.attrib[key]) * 96 / 25.4
+        if key in {"width", "height", "r", "rx", "ry"} and value < 0:
+            raise ConversionError(f"Negative {key} on {label}")
+        element.set(key, number(value))
+    if tag == "use" and any(element.get(key) == "0" for key in ("width", "height")):
+        return False
+    if tag == "circle" and not float(element.get("r", "0")):
+        return False
+    if tag in {"rect", "ellipse"}:
+        rx = float(element.get("rx", element.get("ry", "0")))
+        ry = float(element.get("ry", element.get("rx", "0")))
+        if tag == "rect":
+            width, height = float(element.get("width", "0")), float(element.get("height", "0"))
+            if not width or not height:
+                return False
+            rx, ry = min(rx, width / 2), min(ry, height / 2)
+            if not rx or not ry:
+                rx = ry = 0
+        elif not rx or not ry:
+            return False
+        element.set("rx", number(rx))
+        element.set("ry", number(ry))
+    if tag in {"polygon", "polyline"}:
+        coordinates = _numbers(element.get("points", ""))
+        if len(coordinates) % 2:
+            raise ConversionError(f"Unpaired coordinate on {label}")
+        if len(coordinates) < 4:
+            return False
+    if tag == "path":
+        data = element.get("d", "").strip()
+        if not data or data == "none":
+            return False
+        _validate_path(data, label)
+    return True
+
+
+def _apply_paint(element: ET.Element, tag: str, style: dict[str, str], label: str) -> bool:
+    if style["visibility"] in {"hidden", "collapse"}:
+        return False
+    if style["visibility"] != "visible":
+        raise UnsupportedFeatureError(f"Unsupported visibility on {label}")
+    if tag != "line" and style["fill"] != "none" and opaque(style, "fill-opacity", label):
+        raise UnsupportedFeatureError(f"Filled geometry on {label}; use fill='none'")
+    width = length_mm(style["stroke-width"]) * 96 / 25.4
+    if width < 0:
+        raise ConversionError(f"Negative stroke-width on {label}")
+    stroke = style["stroke"]
+    if stroke == "none" or not width or not opaque(style, "stroke-opacity", label):
+        return False
+    if stroke == "currentcolor":
+        stroke = style["color"]
+    if parse_color(stroke) != (0, 0, 0, 1):
+        raise UnsupportedFeatureError(f"Only opaque black strokes are supported on {label}")
+    if style["stroke-dasharray"] != "none":
+        raise UnsupportedFeatureError(f"Dashed stroke on {label}")
+    element.set("fill", "none")
+    element.set("stroke", "black")
+    element.set("stroke-width", number(width))
+    element.attrib.update(stroke_attributes(style, label))
+    return True
+
+
+def _index_ids(root: ET.Element) -> dict[str, ET.Element]:
+    targets = {}
+    for source in root.iter():
+        if ident := source.get("id"):
+            if ident in targets:
+                raise ConversionError(f"Duplicate SVG id #{ident}")
+            targets[ident] = source
+    return targets
+
+
+def _use_target(source, targets):
+    href = source.get("href", source.get(_XLINK_HREF, "")).strip()
+    if not href or href == "#":
+        raise ConversionError("Expected an href fragment on <use>")
+    if not href.startswith("#"):
+        raise UnsupportedFeatureError("Only local SVG fragments are supported on <use>")
+    target = targets.get(href[1:])
+    if target is None:
+        raise ConversionError(f"Unresolved <use> reference {href}")
+    tag = target.tag.removeprefix(f"{{{SVG_NS}}}")
+    if tag not in _GEOMETRY or tag == "svg":
+        raise UnsupportedFeatureError(f"Unsupported <use> target <{tag}> {href}")
+    return target
+
+
 def prepare_svg(text: str) -> tuple[ET.Element, Frame]:
     if re.search(r"<\?xml-stylesheet\b", text):
         raise UnsupportedFeatureError("External XML stylesheets are unsupported")
@@ -143,119 +238,65 @@ def prepare_svg(text: str) -> tuple[ET.Element, Frame]:
     except KeyError as exc:
         raise ConversionError("SVG requires explicit absolute width and height") from exc
 
-    def visit(element, inherited, is_root=False):
-        tag = element.tag.removeprefix(f"{{{SVG_NS}}}")
-        label = f"<{tag}>" + (f" #{element.attrib['id']}" if "id" in element.attrib else "")
-        if tag in {"title", "desc", "metadata"} or (tag == "defs" and len(element) == 0):
-            return False
-        style = element.attrib.pop("style", "")
-        for declaration in tinycss2.parse_declaration_list(
-            style, skip_comments=True, skip_whitespace=True
-        ):
-            if declaration.type != "declaration":
-                raise ConversionError(f"Invalid inline style on {label}")
-            if declaration.lower_name not in _PAINT:
-                raise UnsupportedFeatureError(f"Unsupported style {declaration.name} on {label}")
-            element.set(declaration.lower_name, tinycss2.serialize(declaration.value).strip())
-        for key in ("opacity", "fill-opacity", "stroke-opacity"):
-            if key in element.attrib:
-                try:
-                    raw = element.attrib[key].strip()
-                    value = float(raw[:-1]) / 100 if raw.endswith("%") else float(raw)
-                except ValueError as exc:
-                    raise ConversionError(f"Invalid {key} on {label}") from exc
-                if value not in (0, 1):
-                    raise UnsupportedFeatureError(f"Partial {key} on {label}")
-                element.set(key, str(int(value)))
-        effective = inherited | {k: v for k, v in element.attrib.items() if k in _PAINT}
-        if effective.get("display") == "none":
-            return False
-        if element.attrib.get("opacity") == "0":
-            return False
-        if tag not in _GEOMETRY or (tag == "svg" and not is_root):
-            raise UnsupportedFeatureError(f"Unsupported SVG element {label}")
-        for key in element.attrib:
-            if key.startswith(("{", "data-")):
-                continue
-            if key not in _GEOMETRY[tag] | _PAINT | {"id", "class", "transform"}:
-                raise UnsupportedFeatureError(f"Unsupported attribute {key} on {label}")
-        _validate_transform(element.attrib.get("transform", ""))
-        if "viewBox" in element.attrib:
-            box = _numbers(element.attrib["viewBox"])
-            if len(box) != 4 or box[2] <= 0 or box[3] <= 0:
-                raise ConversionError("viewBox requires four numbers and positive dimensions")
-        if "preserveAspectRatio" in element.attrib:
-            if not re.fullmatch(
-                r"(?:none|x(?:Min|Mid|Max)Y(?:Min|Mid|Max))(?:\s+(?:meet|slice))?",
-                element.attrib["preserveAspectRatio"].strip(),
-            ):
-                raise ConversionError("Invalid preserveAspectRatio")
-            if "slice" in element.attrib["preserveAspectRatio"]:
-                raise UnsupportedFeatureError("preserveAspectRatio slice requires clipping support")
-        for key in _LENGTH_ATTRS & element.attrib.keys():
-            if key in {"rx", "ry"} and element.get(key) == "auto":
-                del element.attrib[key]
-                continue
-            value = length_mm(element.attrib[key]) * 96 / 25.4
-            if key in {"width", "height", "r", "rx", "ry", "stroke-width"} and value < 0:
-                raise ConversionError(f"Negative {key} on {label}")
-            element.set(key, number(value))
-        if tag == "circle" and not float(element.get("r", "0")):
-            return False
-        if tag in {"rect", "ellipse"}:
-            rx = float(element.get("rx", element.get("ry", "0")))
-            ry = float(element.get("ry", element.get("rx", "0")))
-            if tag == "rect":
-                width, height = float(element.get("width", "0")), float(element.get("height", "0"))
-                if not width or not height:
-                    return False
-                rx, ry = min(rx, width / 2), min(ry, height / 2)
-                if not rx or not ry:
-                    rx = ry = 0
-            elif not rx or not ry:
-                return False
-            element.set("rx", number(rx))
-            element.set("ry", number(ry))
-        if tag in {"polygon", "polyline"}:
-            coordinates = _numbers(element.get("points", ""))
-            if len(coordinates) % 2:
-                raise ConversionError(f"Unpaired coordinate on {label}")
-            if len(coordinates) < 4:
-                return False
-        if tag == "path":
-            data = element.get("d", "").strip()
-            if not data or data == "none":
-                return False
-            _validate_path(data, label)
-        if tag not in {"svg", "g"}:
-            if effective.get("visibility", "visible") in {"hidden", "collapse"}:
-                return False
-            fill = effective.get("fill", "black")
-            if tag != "line" and fill != "none" and effective.get("fill-opacity", "1") != "0":
-                raise UnsupportedFeatureError(f"Filled geometry on {label}; use fill='none'")
-            stroke = effective.get("stroke", "none")
-            if (
-                stroke == "none"
-                or effective.get("stroke-opacity", "1") == "0"
-                or length_mm(effective.get("stroke-width", "1")) == 0
-            ):
-                return False
-            if stroke == "currentColor":
-                stroke = effective.get("color", "black")
-            if parse_color(stroke) != (0, 0, 0, 1):
-                raise UnsupportedFeatureError(f"Only opaque black strokes are supported on {label}")
-            if effective.get("stroke-dasharray", "none") != "none":
-                raise UnsupportedFeatureError(f"Dashed stroke on {label}")
-        for child in list(element):
-            if not visit(child, effective):
-                element.remove(child)
-        return True
+    matcher = stylesheet(e for e in root.iter() if e.tag in {"style", f"{{{SVG_NS}}}style"})
+    targets = _index_ids(root)
+    instance_nodes = 0
 
-    if not visit(root, {}, True) or not any(
-        node.tag.removeprefix(f"{{{SVG_NS}}}") not in {"svg", "g"} for node in root.iter()
+    def visit(node, inherited, ancestors=(), instance=False):
+        nonlocal instance_nodes
+        source = node.etree_element
+        tag = source.tag.removeprefix(f"{{{SVG_NS}}}")
+        label = f"<{tag}>" + (f" #{source.attrib['id']}" if "id" in source.attrib else "")
+        if source in ancestors:
+            raise ConversionError(f"Circular <use> reference to {label}")
+        if len(ancestors) >= _MAX_DEPTH:
+            raise ConversionError("SVG nesting depth exceeded")
+        if instance:
+            instance_nodes += 1
+            if instance_nodes > _MAX_INSTANCE_NODES:
+                raise ConversionError("SVG <use> expansion limit exceeded")
+        if tag in {"title", "desc", "metadata", "defs", "style", "symbol"}:
+            return None
+        style = computed_style(node, matcher, inherited)
+        if style["display"] == "none" or not opaque(style, "opacity", label):
+            return None
+        if tag not in _GEOMETRY or (tag == "svg" and source is not root):
+            raise UnsupportedFeatureError(f"Unsupported SVG element {label}")
+        element = ET.Element(source.tag)
+        for key, value in source.attrib.items():
+            if key in INITIAL or key in {"style", "id", "class"} or key.startswith(("{", "data-")):
+                continue
+            if key not in _GEOMETRY[tag] and key != "transform":
+                raise UnsupportedFeatureError(f"Unsupported attribute {key} on {label}")
+            element.set(key, value)
+        if not _normalize_geometry(element, tag, label):
+            return None
+        ancestors = (*ancestors, source)
+        if tag == "use":
+            target = _use_target(source, targets)
+            # Start a new selector scope while inheriting paint from this instance.
+            rendered = visit(ElementWrapper.from_xml_root(target), style, ancestors, True)
+            if rendered is None:
+                return None
+            x, y = element.get("x", "0"), element.get("y", "0")
+            transform = f"{element.get('transform', '')} translate({x} {y})".strip()
+            group = ET.Element(source.tag.removesuffix("use") + "g", transform=transform)
+            group.append(rendered)
+            return group
+        if tag not in {"svg", "g"} and not _apply_paint(element, tag, style, label):
+            return None
+        for child in node.iter_children():
+            rendered = visit(child, style, ancestors, instance)
+            if rendered is not None:
+                element.append(rendered)
+        return element
+
+    prepared = visit(ElementWrapper.from_xml_root(root), INITIAL)
+    if prepared is None or not any(
+        node.tag.removeprefix(f"{{{SVG_NS}}}") not in {"svg", "g"} for node in prepared.iter()
     ):
         raise ConversionError("Input contains no drawable geometry")
-    return root, frame
+    return prepared, frame
 
 
 def read_svg(text: str) -> Drawing:

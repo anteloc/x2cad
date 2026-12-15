@@ -5,7 +5,8 @@ physical size. Optional PNG previews let you inspect either format and compare
 the drawing before and after conversion.
 
 The prototype supports unfilled black strokes, including circular arcs,
-ellipses and Bézier curves. See the [feature matrix and measured results](docs/feasibility.md) and
+ellipses, Bézier curves and [repeated SVG elements styled with CSS](docs/svg-reuse.md).
+See the [feature matrix and measured results](docs/feasibility.md) and
 [tested exports from Cairo, Chiplotle3 and vpype](docs/interoperability.md).
 
 ![A 90 × 60 mm camera rendered from the original SVG and converted HPGL](artifacts/curves/forward.png)
@@ -40,8 +41,11 @@ pixels are 1/96 inch. HPGL uses 40 plotter units/mm.
 Use visible black strokes and `fill="none"`. SVG supports lines, polylines,
 polygons, rectangles with or without rounded corners, circles, ellipses and
 paths including `A`, `C`, `S`, `Q`, `T` and their relative forms. Groups and
-affine transforms are supported. Fills, text, dashed strokes, references,
-clipping and external stylesheets fail with a diagnostic.
+affine transforms are supported. A local `<use href="#id">` can repeat a shape,
+group or another instance. Embedded stylesheets and inline styles control
+paint and visibility. See the [compass example](examples/compass.svg) and
+[its plotted output](artifacts/reuse/compass.png). Fills, text, dashed strokes,
+symbol viewports, clipping and external references remain unsupported.
 
 HPGL input accepts `IN`, `DF`, `SP0`/`SP1`, `PA`, `PR`, `PU`, `PD`, circles (`CI`),
 center and three-point arcs (`AA`, `AR`, `AT`, `RT`) and cubic Béziers (`BZ`, `BR`).
@@ -151,17 +155,17 @@ mkdir -p artifacts
 uv run --extra preview pytest -m preview --basetemp=artifacts/pytest
 ```
 
-The preview suite requires Cairo and uses generated diagnostic images. Its
-independent reference tests additionally need GNU `hp2xx` on `PATH`, or the
-`HP2XX` environment variable pointing to that executable. Install it on Debian
-or Ubuntu with the following command.
+The preview suite requires Cairo and generates diagnostic images. The
+independent reference tests use GNU `hp2xx` and librsvg's `rsvg-convert`.
+Place both on `PATH` or set `HP2XX` for a custom hp2xx location. On Debian
+or Ubuntu, install them with the following command.
 
 ```sh
-sudo apt-get install hp2xx
+sudo apt-get install hp2xx librsvg2-bin
 ```
 
-The reference tests skip locally when hp2xx is absent. CI installs and requires it.
-The macOS verification used an independently built GNU hp2xx 3.4.4.
+Each reference test skips locally if its executable is absent. CI installs
+and requires both. The macOS verification used GNU hp2xx 3.4.4 and librsvg 2.62.0.
 
 The preview CI job saves the images and reports as `drawing-comparisons`.
 The separate core job checks installation without preview dependencies.
