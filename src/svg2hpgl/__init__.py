@@ -1,2 +1,36 @@
+"""Convert a deliberately small, documented subset of SVG and raw HP-GL/2."""
+
+from .errors import ConversionError, PreviewError, UnsupportedFeatureError
+from .geometry import Frame
+from .hpgl import read_hpgl, write_hpgl
+from .preview import compare_files, render_hpgl, render_svg
+from .svg import read_svg, write_svg
+
+__all__ = [
+    "ConversionError",
+    "PreviewError",
+    "UnsupportedFeatureError",
+    "compare_files",
+    "hpgl_to_svg",
+    "render_hpgl",
+    "render_svg",
+    "svg_to_hpgl",
+]
+
+
+def svg_to_hpgl(svg: str) -> bytes:
+    """Convert monochrome, unfilled SVG strokes to raw ASCII HP-GL/2."""
+    return write_hpgl(read_svg(svg))
+
+
+def hpgl_to_svg(hpgl: bytes, *, page_size_mm: tuple[float, float] | None = None) -> str:
+    """Convert raw HP-GL/2 strokes, fitting ink unless a page size is supplied."""
+    drawing = read_hpgl(hpgl)
+    frame = Frame.page(page_size_mm) if page_size_mm is not None else drawing.ink_frame()
+    return write_svg(drawing, frame)
+
+
 def main() -> None:
-    print("Hello from svg2hpgl!")
+    from .cli import main as cli_main
+
+    cli_main()

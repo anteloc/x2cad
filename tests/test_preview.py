@@ -1,0 +1,162 @@
+from io import BytesIO
+
+import pytest
+from conftest import svg_document
+
+from svg2hpgl import ConversionError, hpgl_to_svg, svg_to_hpgl
+from svg2hpgl.preview import compare_files, render_hpgl, render_svg
+
+pytestmark = pytest.mark.preview
+Image = pytest.importorskip("PIL.Image")
+
+
+def test_calibrated_renderers_share_page_and_show_independent_line(fixtures):
+    images = [
+        Image.open(BytesIO(render_svg((fixtures / "line.svg").read_text(), dpi=254))),
+        Image.open(
+            BytesIO(
+                render_hpgl((fixtures / "line.hgl").read_bytes(), dpi=254, page_size_mm=(20, 10))
+            )
+        ),
+    ]
+    for image in images:
+        assert image.size == (200, 100)
+        assert image.mode == "RGB"
+        # At 10 pixels/mm, the midpoint is (100, 50), not a fitted thumbnail.
+        assert max(image.getpixel((100, 50))) < 128
+        assert max(image.getpixel((60, 40))) < 128
+        assert image.getpixel((60, 60)) == (255, 255, 255)
+        assert image.getpixel((100, 10)) == (255, 255, 255)
+
+
+@pytest.mark.parametrize("end, size", [(b"440,40", (104, 4)), (b"40,440", (4, 104))])
+def test_fitted_axis_aligned_stroke_spans_preview(end, size):
+    data = b"IN;SP1;PU40,40;PD" + end + b";PU;"
+    for png in (render_hpgl(data, dpi=254), render_svg(hpgl_to_svg(data), dpi=254)):
+        image = Image.open(BytesIO(png))
+        assert image.size == size
+        assert max(image.getpixel((size[0] // 2, size[1] // 2))) < 128
+        assert max(image.getpixel((size[0] - 3, size[1] - 3))) < 128
+
+
+def test_svg_preview_rejects_empty_and_malformed_drawings():
+    for body in ('<line x2="5" stroke="none"/>', '<path d="M0 0 L1"/>', '<path d="M1 1L4 5L3"/>'):
+        with pytest.raises(ConversionError):
+            render_svg(svg_document(body))
+
+
+@pytest.mark.parametrize("direction", ["forward", "reverse"])
+def test_example_conversions_match_fixtures_and_renders(fixtures, tmp_path, direction):
+    examples = fixtures.parents[1] / "examples"
+    if direction == "forward":
+        source = examples / "line-art.svg"
+        target = tmp_path / "plot.hgl"
+        target.write_bytes(svg_to_hpgl(source.read_text()))
+        assert target.read_bytes() == (examples / "line-art.hgl").read_bytes()
+    else:
+        source = examples / "line-art.hgl"
+        target = tmp_path / "page.svg"
+        target.write_text(hpgl_to_svg(source.read_bytes(), page_size_mm=(60, 40)))
+        assert target.read_text() == (examples / "roundtrip.svg").read_text()
+    compare_files(source, target, output_dir=tmp_path, page_size_mm=(60, 40), dpi=254)
+    for name in ("before.png", "after.png"):
+        with Image.open(tmp_path / name) as image:
+            assert image.size == (600, 400)
+            for position in [(40, 100), (415, 65), (85, 275), (340, 310), (560, 300)]:
+                assert max(image.getpixel(position)) < 128
+            # A pen-up move separates the two subpaths.
+            assert image.getpixel((225, 295)) == (255, 255, 255)
+
+
+def test_css_pixels_do_not_change_physical_size_with_dpi():
+    svg = svg_document('<line x1="1" y1="1" x2="19" y2="9"/>', width="96px", height="48px")
+    for dpi in (96, 300):
+        assert Image.open(BytesIO(render_svg(svg, dpi=dpi))).size == (dpi, dpi // 2)
+
+
+def test_hpgl_initialization_deselection_and_dots():
+    data = b"IN;SP1;PU40,40;PD80,40;SP0;PA400,400;SP1;IN;PD40,40;PU200,200;PD;PU;"
+    image = Image.open(BytesIO(render_hpgl(data, dpi=254, page_size_mm=(20, 20))))
+    assert max(image.getpixel((5, 195))) < 128  # IN restored origin
+    assert image.getpixel((60, 140)) == (255, 255, 255)  # SP0 didn't draw
+    assert max(image.getpixel((50, 150))) < 128  # isolated dot
+
+
+@pytest.mark.parametrize("before_suffix", ["svg", "hgl"])
+def test_comparison_artifacts_both_directions(fixtures, tmp_path, before_suffix):
+    source = tmp_path / f"before.{before_suffix}"
+    target = tmp_path / ("after.hgl" if before_suffix == "svg" else "after.svg")
+    if before_suffix == "svg":
+        source.write_text((fixtures / "line.svg").read_text())
+        target.write_bytes(svg_to_hpgl(source.read_text()))
+    else:
+        source.write_bytes((fixtures / "line.hgl").read_bytes())
+        target.write_text(hpgl_to_svg(source.read_bytes()))
+    report = compare_files(source, target, output_dir=tmp_path / "comparison", dpi=254)
+    assert report["dpi"] == 254
+    for filename in (
+        "before.png",
+        "after.png",
+        "side-by-side.png",
+        "overlay.png",
+        "difference.png",
+        "report.json",
+    ):
+        assert (tmp_path / "comparison" / filename).is_file()
+    assert report["different_pixel_fraction"] < 0.1
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        b"IN;SP1;PU80,120;PD720,280;PU;",  # mirror
+        b"IN;SP1;PU80,280;PD360,120;PU;",  # scale / missing segment
+        b"IN;SP1;PU120,280;PD760,120;PU;",  # translation
+        b"IN;SP1;PD80,280,720,120;PU;",  # stray connection
+    ],
+)
+def test_comparison_exposes_geometric_defects(fixtures, tmp_path, wrong):
+    target = tmp_path / "wrong.hgl"
+    target.write_bytes(wrong)
+    good = compare_files(
+        fixtures / "line.svg", fixtures / "line.hgl", output_dir=tmp_path / "good", dpi=254
+    )
+    bad = compare_files(fixtures / "line.svg", target, output_dir=tmp_path / "bad", dpi=254)
+    assert bad["different_pixel_fraction"] > good["different_pixel_fraction"] + 0.01
+
+
+def test_preview_does_not_use_converter_geometry(fixtures, monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Renderer used converter geometry")
+
+    monkeypatch.setattr("svg2hpgl.hpgl.read_hpgl", forbidden)
+    monkeypatch.setattr("svg2hpgl.svg.read_svg", forbidden)
+    render_hpgl((fixtures / "line.hgl").read_bytes())
+    render_svg((fixtures / "line.svg").read_text())
+
+
+def test_invalid_render_options(fixtures):
+    with pytest.raises(ConversionError):
+        render_svg((fixtures / "line.svg").read_text(), dpi=0)
+    with pytest.raises(ConversionError):
+        render_hpgl((fixtures / "line.hgl").read_bytes(), page_size_mm=(-1, 10))
+
+
+def test_hpgl_preview_understands_sign_separators_and_empty_sp():
+    data = b"INSP1PA40+40PD80+40SP;PA400+400SP1PD440+400;"
+    image = Image.open(BytesIO(render_hpgl(data, dpi=254, page_size_mm=(20, 20))))
+    assert max(image.getpixel((15, 190))) < 128
+    assert max(image.getpixel((105, 100))) < 128
+    assert image.getpixel((60, 140)) == (255, 255, 255)
+
+
+def test_narrow_plot_has_room_for_both_labels(tmp_path):
+    source = tmp_path / "vertical.hgl"
+    target = tmp_path / "vertical.svg"
+    source.write_bytes(b"IN;SP1;PU40,40;PD40,440;PU;")
+    target.write_text(hpgl_to_svg(source.read_bytes()))
+    report = compare_files(source, target, output_dir=tmp_path, dpi=254)
+    assert report["fit_translation_mm"] == pytest.approx([-0.825, -0.825])
+    assert report["pixel_size"] == [4, 104]
+    with Image.open(tmp_path / "side-by-side.png") as image:
+        assert image.width >= 240

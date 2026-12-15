@@ -226,4 +226,5 @@ __marimo__/
 .vscode/
 prompts-local/
 .claude/
+artifacts/pytest/
 

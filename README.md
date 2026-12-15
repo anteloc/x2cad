@@ -1,2 +1,160 @@
 # svg2hpgl
-A tool for converting from SVG to HP-GL/2 plotter graphics language, and viceversa.
+
+Convert simple monochrome line drawings between SVG and raw HP-GL/2, preserving
+physical size. Optional PNG previews let you inspect either format and compare
+the drawing before and after conversion.
+
+The prototype supports unfilled black strokes and six HPGL commands. See the
+[feature matrix and measured results](docs/feasibility.md).
+
+![A 60 × 40 mm drawing rendered from the original SVG and the converted HPGL](artifacts/forward/side-by-side.png)
+
+Inspect the [overlay](artifacts/forward/overlay.png), [pixel differences](artifacts/forward/difference.png)
+or [reverse conversion](artifacts/reverse/side-by-side.png).
+
+## Install
+
+Use Python 3.13 or later. Run these commands from the checkout.
+
+```sh
+uv sync
+uv run svg2hpgl --help
+```
+
+Alternatively, install the package with `pip install .` and use `svg2hpgl` directly.
+
+## Convert
+
+```sh
+uv run svg2hpgl to-hpgl examples/line-art.svg -o drawing.hgl
+uv run svg2hpgl to-svg drawing.hgl -o drawing.svg
+uv run svg2hpgl to-svg drawing.hgl -o page.svg --page-size-mm 60 40
+```
+
+SVG inputs need explicit absolute `width` and `height`. Supported units are `px`,
+`mm`, `cm`, `in`, `pt`, `pc`, and `q`. Unitless lengths use SVG user units. CSS
+pixels are 1/96 inch. HPGL uses 40 plotter units/mm.
+
+Use visible black strokes and `fill="none"`. Lines, polylines, polygons,
+non-rounded rectangles, straight-line paths, groups, and affine transforms are
+supported. Curves, fills, text, dashed strokes, references, clipping, and external
+stylesheets fail with a diagnostic instead of silently losing content.
+
+The HPGL input profile is `IN`, `SP0`/`SP1`, `PA`, `PR`, `PU`, and `PD`.
+Output uses absolute integer coordinates. The maximum rounding error is half a
+plotter unit (0.0125 mm) per coordinate axis. Drawing order and pen-up gaps are
+preserved.
+
+Without a page size, HPGL-to-SVG fits the drawing at its original physical scale
+with half a pen width of padding. Supply `--page-size-mm` to retain page offsets
+and margins. Reconstructed SVG strokes are 0.35 mm wide. Original stroke widths,
+caps, joins, document structure, and blank page dimensions are not round-tripped.
+
+## Render and compare
+
+Install CairoSVG's native Cairo library with `brew install cairo` on macOS or
+`sudo apt-get install libcairo2` on Debian or Ubuntu. For other platforms,
+see the [CairoSVG instructions](https://cairosvg.org/documentation/).
+Then install the preview dependencies with uv or `pip install '.[preview]'`.
+
+```sh
+uv sync --extra preview
+```
+
+The renderer checks the default Homebrew library directory on Apple Silicon.
+If macOS still cannot find Cairo, set the search path in your shell.
+
+```sh
+export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix)/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+```
+
+Use `render` for one PNG or `compare` for both formats. Put the original file first.
+
+```sh
+uv run --extra preview svg2hpgl render examples/line-art.svg -o before.png
+uv run --extra preview svg2hpgl render examples/line-art.hgl -o after.png --page-size-mm 60 40
+uv run --extra preview svg2hpgl compare examples/line-art.svg examples/line-art.hgl --output-dir comparison
+uv run --extra preview svg2hpgl compare examples/line-art.hgl examples/roundtrip.svg --page-size-mm 60 40 --output-dir reverse-comparison
+```
+
+Previews default to 300 DPI. Use `--dpi` to change resolution. Both renderers use
+the supported conversion profile. The HPGL preview interprets commands with ezdxf
+and draws them with PyMuPDF. CairoSVG renders the SVG. Both use a white background.
+
+`compare` writes six files to the output directory.
+
+| File | Purpose |
+| --- | --- |
+| `before.png`, `after.png` | Rendered input and output on the same physical frame |
+| `side-by-side.png` | Labeled comparison |
+| `overlay.png` | Before-only ink is magenta, after-only ink is cyan, overlap is blue |
+| `difference.png` | Absolute pixel differences. Black means identical pixels. |
+| `report.json` | Physical frame, source bounds, pixel size, versions, and difference fraction |
+
+The source determines the comparison frame unless `--page-size-mm` is supplied.
+For HPGL sources with no page size, the source drawing bounds define the expected
+fit-to-drawing translation. The target keeps its original size and position.
+An explicit page is anchored at the lower left. Smaller frames clip and
+larger frames add space without scaling the drawing.
+
+Use pixel differences to locate changes. Stroke appearance and antialiasing can
+differ between renderers even when coordinates match. Tests check coordinates
+separately. For pages above 64 million pixels, lower the DPI.
+
+## Python API
+
+```python
+from pathlib import Path
+from svg2hpgl import compare_files, hpgl_to_svg, render_hpgl, svg_to_hpgl
+
+source = Path("examples/line-art.svg")
+hpgl = svg_to_hpgl(source.read_text(encoding="utf-8"))
+Path("drawing.hgl").write_bytes(hpgl)
+reconstructed = hpgl_to_svg(hpgl, page_size_mm=(60, 40))
+
+# With the preview extra installed
+png = render_hpgl(hpgl, dpi=300, page_size_mm=(60, 40))
+report = compare_files(source, "drawing.hgl", output_dir="comparison")
+```
+
+`render_svg(svg_text, *, dpi=300, page_size_mm=None)` also returns PNG bytes.
+Importing the package and converting drawings does not load optional dependencies.
+
+Invalid inputs raise `ConversionError`. Unsupported features raise its subclass
+`UnsupportedFeatureError`. Renderer/dependency failures raise `PreviewError`,
+also a `ConversionError`. Filesystem failures raise `OSError`.
+The CLI exits with 1 for conversion or I/O errors and 2 for argument errors.
+Each file is replaced atomically. Failed conversions preserve an existing
+destination. A write failure during comparison can leave a subset of the six files.
+
+## Development and validation
+
+```sh
+uv sync
+uv run pytest -m 'not preview'
+uv run ruff check src tests
+uv run ruff format --check src tests
+uv build
+
+uv sync --extra preview
+mkdir -p artifacts
+uv run --extra preview pytest -m preview --basetemp=artifacts/pytest
+```
+
+The preview suite requires Cairo and uses generated diagnostic images. Its
+independent-reference test additionally needs GNU `hp2xx` on `PATH`, or the
+`HP2XX` environment variable pointing to that executable. Install it on Debian
+or Ubuntu with the following command.
+
+```sh
+sudo apt-get install hp2xx
+```
+
+The reference test skips locally when hp2xx is absent. CI installs and requires it.
+The macOS verification used an independently built GNU hp2xx 3.4.4.
+
+The preview CI job saves the images and reports as `drawing-comparisons`.
+The separate core job checks installation without preview dependencies.
+Tests use independently calculated
+coordinates, property-based cases, direct renderer calibration, deliberate visual
+defects, CLI subprocesses, and a clean wheel installation.

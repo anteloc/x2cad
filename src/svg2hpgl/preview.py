@@ -1,0 +1,306 @@
+"""Optional independent raster previews. Importing this module needs no extras."""
+
+import json
+import os
+import sys
+from dataclasses import asdict
+from importlib.metadata import version
+from io import BytesIO
+from pathlib import Path
+
+from .errors import ConversionError, PreviewError
+from .geometry import PEN_WIDTH_MM, Frame
+from .hpgl import commands
+from .io import atomic_write
+from .svg import prepare_svg
+
+MAX_PIXELS = 64_000_000
+
+
+def _image_modules():
+    try:
+        from PIL import Image, ImageChops, ImageDraw
+    except ImportError as exc:
+        raise PreviewError("Install preview dependencies: pip install 'svg2hpgl[preview]'") from exc
+    return Image, ImageChops, ImageDraw
+
+
+def _pixel_size(frame: Frame, dpi: int) -> tuple[int, int]:
+    if not isinstance(dpi, int) or isinstance(dpi, bool) or dpi <= 0:
+        raise ConversionError("DPI must be a positive integer")
+    size = (max(1, round(frame.width * dpi / 25.4)), max(1, round(frame.height * dpi / 25.4)))
+    if size[0] * size[1] > MAX_PIXELS:
+        raise PreviewError("Preview exceeds 64 million pixels; lower the DPI or page size")
+    return size
+
+
+def _png(image, dpi):
+    stream = BytesIO()
+    image.save(stream, format="PNG", dpi=(dpi, dpi))
+    return stream.getvalue()
+
+
+def _cairosvg():
+    # On Apple Silicon, Python's library search can miss Homebrew's Cairo.
+    search_path = "DYLD_FALLBACK_LIBRARY_PATH"
+    use_homebrew = (
+        sys.platform == "darwin"
+        and search_path not in os.environ
+        and Path("/opt/homebrew/lib/libcairo.dylib").is_file()
+    )
+    if use_homebrew:
+        os.environ[search_path] = "/opt/homebrew/lib"
+    try:
+        import cairosvg
+
+        return cairosvg
+    except (ImportError, OSError) as exc:
+        raise PreviewError(
+            "SVG previews require svg2hpgl[preview] and the native Cairo library. "
+            "See README.md for Cairo installation and macOS library-path setup."
+        ) from exc
+    finally:
+        if use_homebrew:
+            os.environ.pop(search_path, None)
+
+
+def _svg_image(svg: str, frame: Frame | None, dpi: int):
+    Image, _, _ = _image_modules()
+    prepared, source_frame = prepare_svg(svg)
+    size = _pixel_size(source_frame, dpi)
+    if frame is not None:
+        size = _pixel_size(frame, dpi)
+    else:
+        frame = source_frame
+    cairosvg = _cairosvg()
+    try:
+        # CSS layout stays at 96 ppi. Target DPI changes raster scale, not CSS units.
+        data = cairosvg.svg2png(
+            bytestring=prepared.encode(),
+            dpi=96,
+            output_width=max(1, source_frame.width * dpi / 25.4),
+            output_height=max(1, source_frame.height * dpi / 25.4),
+        )
+        source = Image.open(BytesIO(data)).convert("RGBA")
+        canvas = Image.new("RGB", size, "white")
+        # Both coordinate systems are anchored at the lower left of the page.
+        offset = (
+            round(-frame.x * dpi / 25.4),
+            round((frame.y + frame.height - source_frame.height) * dpi / 25.4),
+        )
+        canvas.paste(source, offset, source)
+        return canvas, source_frame
+    except (ValueError, OSError) as exc:
+        raise PreviewError(f"SVG renderer failed: {exc}") from exc
+
+
+def _hpgl_player(hpgl: bytes):
+    validated = commands(hpgl)  # Reject anything the renderer would silently ignore.
+    try:
+        import pymupdf  # noqa: F401
+        from ezdxf.addons.hpgl2.backend import Recorder
+        from ezdxf.addons.hpgl2.interpreter import Interpreter
+        from ezdxf.addons.hpgl2.plotter import Plotter
+        from ezdxf.addons.hpgl2.tokenizer import Command
+    except ImportError as exc:
+        raise PreviewError("Install preview dependencies: pip install 'svg2hpgl[preview]'") from exc
+
+    class TransparentRecorder(Recorder):
+        def draw_polyline(self, properties, points):
+            if properties.pen_index != 0:
+                super().draw_polyline(properties, points)
+
+    class ProfileInterpreter(Interpreter):
+        # ezdxf 1.4 ignores IN and empty SP, and doesn't record isolated PD dots.
+        def cmd_in(self, args):
+            pen = self.plotter.properties.pen_index
+            self.plotter = Plotter(self.plotter.backend)
+            self.plotter.set_current_pen(pen)
+
+        def cmd_sp(self, args):
+            super().cmd_sp(args or [b"0"])
+
+        def cmd_pd(self, args):
+            super().cmd_pd(args)
+            if not args:
+                self.plotter.backend.draw_polyline(
+                    self.plotter.properties, [self.plotter.page_location]
+                )
+
+    recorder = TransparentRecorder()
+    plotter = Plotter(recorder)
+    plotter.set_current_pen(0)
+    interpreter = ProfileInterpreter(plotter)
+    # Pass validated tokens directly. ezdxf's tokenizer misses sign separators.
+    interpreter.run(
+        [
+            Command(
+                c.name, [str(int(v) if v.is_integer() else v).encode("ascii") for v in c.values]
+            )
+            for c in validated
+        ]
+    )
+    if interpreter.errors or interpreter.not_implemented_commands:
+        raise PreviewError(
+            f"HPGL renderer could not interpret input: {interpreter.errors or interpreter.not_implemented_commands}"
+        )
+    player = recorder.player()
+    box = player.bbox()
+    if not box.has_data:
+        raise ConversionError("Input contains no drawable geometry")
+    pad = PEN_WIDTH_MM / 2
+    frame = Frame(
+        box.extmin.x / 40 - pad,
+        box.extmin.y / 40 - pad,
+        box.size.x / 40 + 2 * pad,
+        box.size.y / 40 + 2 * pad,
+    )
+    return player, frame
+
+
+def _hpgl_image(hpgl: bytes, frame: Frame | None, dpi: int):
+    Image, _, _ = _image_modules()
+    player, ink_frame = _hpgl_player(hpgl)
+    frame = frame or ink_frame
+    size = _pixel_size(frame, dpi)
+    import pymupdf
+
+    # ezdxf's PDF layout rounds page sizes to whole points. Draw its recordings
+    # through PyMuPDF directly to preserve the physical frame and sub-point offsets.
+    mm_to_pt = 72 / 25.4
+    try:
+        with pymupdf.open() as document:
+            # MuPDF resets BOTH page dimensions if either side is below one point.
+            # Keep the requested origin and crop the extra pixels after rasterization.
+            page = document.new_page(
+                width=max(1, frame.width * mm_to_pt), height=max(1, frame.height * mm_to_pt)
+            )
+            for kind, properties, data in player.recordings():
+                if kind.name != "POLYLINE":
+                    raise PreviewError(f"Unsupported HPGL recording {kind.name}")
+                points = [
+                    pymupdf.Point(
+                        (p.x / 40 - frame.x) * mm_to_pt,
+                        (frame.y + frame.height - p.y / 40) * mm_to_pt,
+                    )
+                    for p in data.vertices()
+                ]
+                width = properties.pen_width * mm_to_pt
+                if len(points) == 1 or all(p == points[0] for p in points):
+                    page.draw_circle(points[0], width / 2, color=None, fill=(0, 0, 0))
+                else:
+                    page.draw_polyline(points, color=(0, 0, 0), width=width)
+            pixmap = page.get_pixmap(dpi=dpi, alpha=False)
+            image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+        # PDF pixels use ceil; fix the shared pixel-grid boundary without rescaling ink.
+        canvas = Image.new("RGB", size, "white")
+        canvas.paste(image, (0, 0))
+        return canvas, ink_frame
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise PreviewError(f"HPGL renderer failed: {exc}") from exc
+
+
+def render_svg(
+    svg: str, *, dpi: int = 300, page_size_mm: tuple[float, float] | None = None
+) -> bytes:
+    """Render supported SVG to a white-background PNG, preserving physical scale."""
+    frame = Frame.page(page_size_mm) if page_size_mm is not None else None
+    image, _ = _svg_image(svg, frame, dpi)
+    return _png(image, dpi)
+
+
+def render_hpgl(
+    hpgl: bytes, *, dpi: int = 300, page_size_mm: tuple[float, float] | None = None
+) -> bytes:
+    """Rasterize raw HPGL directly with ezdxf/PyMuPDF, independently of conversion."""
+    frame = Frame.page(page_size_mm) if page_size_mm is not None else None
+    image, _ = _hpgl_image(hpgl, frame, dpi)
+    return _png(image, dpi)
+
+
+def file_format(path: Path) -> str:
+    suffix = path.suffix.lower()
+    if suffix == ".svg":
+        return "svg"
+    if suffix in {".hgl", ".hpgl", ".plt"}:
+        return "hpgl"
+    raise ConversionError(f"Unknown drawing extension {suffix!r}; use .svg or .hgl")
+
+
+def _side_by_side(left, right, kinds):
+    Image, _, ImageDraw = _image_modules()
+    width, height = left.size
+    panel_width = max(width, 180)
+    sheet = Image.new("RGB", (panel_width * 2 + 48, height + 62), "#eef1f4")
+    draw = ImageDraw.Draw(sheet)
+    formats = {"svg": "SVG", "hpgl": "HP-GL/2"}
+    for i, (caption, image) in enumerate([("Before", left), ("After", right)]):
+        x = 16 + i * (panel_width + 16)
+        draw.text((x, 13), caption, fill="#192d3e", font_size=18)
+        draw.text(
+            (x + panel_width, 16), formats[kinds[i]], anchor="rt", fill="#43596b", font_size=15
+        )
+        draw.rectangle((x, 46, x + panel_width - 1, 45 + height), fill="white")
+        sheet.paste(image, (x + (panel_width - width) // 2, 46))
+    return sheet
+
+
+def compare_files(
+    before: str | Path,
+    after: str | Path,
+    *,
+    output_dir: str | Path,
+    dpi: int = 300,
+    page_size_mm: tuple[float, float] | None = None,
+) -> dict:
+    """Save paired renders and diagnostic overlays; return the JSON-compatible report."""
+    Image, ImageChops, _ = _image_modules()
+    before, after, output_dir = Path(before), Path(after), Path(output_dir)
+    kinds = [file_format(before), file_format(after)]
+    if kinds[0] == kinds[1]:
+        raise ConversionError("Comparison requires one SVG and one HPGL file")
+    page = Frame.page(page_size_mm) if page_size_mm is not None else None
+    if kinds[0] == "svg":
+        left, original = _svg_image(before.read_text(encoding="utf-8"), page, dpi)
+        frame = page or original
+        right, converted = _hpgl_image(after.read_bytes(), frame, dpi)
+    else:
+        left, original = _hpgl_image(before.read_bytes(), page, dpi)
+        frame = page or original
+        # A fitted SVG has its own local origin at the lower left of the ink frame.
+        local = Frame.page((frame.width, frame.height))
+        right, converted = _svg_image(after.read_text(encoding="utf-8"), local, dpi)
+    width, height = left.size
+    overlay = Image.merge(
+        "RGB",
+        (right.convert("L"), left.convert("L"), Image.new("L", left.size, 255)),
+    )
+    difference = ImageChops.difference(left, right)
+    histogram = difference.convert("L").histogram()
+    report = {
+        "before": str(before),
+        "after": str(after),
+        "dpi": dpi,
+        "frame_mm": asdict(frame),
+        "pixel_size": list(left.size),
+        "source_frames_mm": [asdict(original), asdict(converted)],
+        "fit_translation_mm": [-frame.x, -frame.y],
+        "different_pixel_fraction": sum(histogram[17:]) / (width * height),
+        "pixel_difference_threshold": 16,
+        "renderers": {name: version(name) for name in ("ezdxf", "PyMuPDF", "CairoSVG", "Pillow")},
+        "interpretation": "Antialiasing and stroke appearance may differ. The images share a physical scale and were not aligned to match ink.",
+    }
+    artifacts = {
+        "before.png": left,
+        "after.png": right,
+        "side-by-side.png": _side_by_side(left, right, kinds),
+        "overlay.png": overlay,
+        "difference.png": difference,
+    }
+    # Complete rendering before touching output files.
+    encoded = {name: _png(image, dpi) for name, image in artifacts.items()}
+    output_dir.mkdir(parents=True, exist_ok=True)
+    for name, data in encoded.items():
+        atomic_write(output_dir / name, data)
+    atomic_write(output_dir / "report.json", (json.dumps(report, indent=2) + "\n").encode())
+    return report

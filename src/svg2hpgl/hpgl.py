@@ -1,0 +1,129 @@
+"""Strict interpreter and deterministic writer for the six-command line profile."""
+
+import math
+import re
+from dataclasses import dataclass
+
+from .errors import ConversionError, UnsupportedFeatureError
+from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing
+
+_NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
+_COMMAND = re.compile(r"[a-zA-Z]{2}")
+_SUPPORTED = {"IN", "SP", "PA", "PR", "PU", "PD"}
+
+
+@dataclass(frozen=True)
+class Command:
+    name: str
+    values: tuple[float, ...]
+    offset: int
+
+
+def commands(data: bytes) -> list[Command]:
+    if b"\x1b" in data:
+        raise UnsupportedFeatureError("PCL wrappers are unsupported; provide raw HP-GL/2")
+    try:
+        text = data.decode("ascii")
+    except UnicodeDecodeError as exc:
+        raise ConversionError("The supported HPGL profile requires ASCII input") from exc
+    result = []
+    pos = 0
+    while pos < len(text):
+        if text[pos] in " \t\r\n;":
+            pos += 1
+            continue
+        start = pos
+        match = _COMMAND.match(text, pos)
+        if not match:
+            raise ConversionError(f"Expected an HPGL command at byte {pos}")
+        name = match[0].upper()
+        if name not in _SUPPORTED:
+            raise UnsupportedFeatureError(f"Unsupported HPGL command {name} at byte {pos}")
+        pos = match.end()
+        values = []
+        comma = False
+        while pos < len(text) and text[pos] != ";" and not text[pos].isalpha():
+            if text[pos].isspace():
+                pos += 1
+                continue
+            if text[pos] == ",":
+                if not values or comma:
+                    raise ConversionError(f"Unexpected comma in {name} at byte {pos}")
+                comma = True
+                pos += 1
+                continue
+            match = _NUMBER.match(text, pos)
+            if not match:
+                raise ConversionError(f"Invalid parameter in {name} at byte {pos}")
+            value = float(match[0])
+            if not math.isfinite(value) or abs(value) > MAX_COORDINATE:
+                raise ConversionError(f"Out-of-range parameter in {name} at byte {pos}")
+            values.append(value)
+            comma = False
+            pos = match.end()
+            if pos < len(text) and text[pos] == ".":
+                raise ConversionError(f"Missing numeric separator in {name} at byte {pos}")
+        if comma:
+            raise ConversionError(f"Missing parameter in {name} at byte {pos}")
+        if name == "IN" and values:
+            raise ConversionError(f"IN takes no parameters (byte {start})")
+        if name == "SP" and (len(values) > 1 or (values and values[0] not in (0, 1))):
+            raise UnsupportedFeatureError(f"Only SP0 and SP1 are supported (byte {start})")
+        if name in {"PA", "PR", "PU", "PD"} and len(values) % 2:
+            raise ConversionError(f"Unpaired coordinate in {name} at byte {start}")
+        result.append(Command(name, tuple(values), start))
+    return result
+
+
+def read_hpgl(data: bytes) -> Drawing:
+    strokes = []
+    active = []
+    position = (0.0, 0.0)
+    absolute, down, selected = True, False, False
+
+    def finish():
+        if active:
+            strokes.append(tuple((x / UNITS_PER_MM, y / UNITS_PER_MM) for x, y in active))
+            active.clear()
+
+    for command in commands(data):
+        name, values = command.name, command.values
+        if name == "IN":
+            finish()
+            position, absolute, down = (0.0, 0.0), True, False
+        elif name == "SP":
+            finish()
+            selected = bool(values and values[0] == 1)
+        else:
+            if name in {"PA", "PR"}:
+                absolute = name == "PA"
+            elif name == "PU":
+                finish()
+                down = False
+            elif name == "PD":
+                down = True
+                if selected and not active:
+                    active.append(position)
+            for x, y in zip(values[::2], values[1::2]):
+                target = (x, y) if absolute else (position[0] + x, position[1] + y)
+                if any(abs(v) > MAX_COORDINATE for v in target):
+                    raise ConversionError(f"Coordinate overflow at byte {command.offset}")
+                if down and selected:
+                    if not active:
+                        active.append(position)
+                    active.append(target)
+                position = target
+    finish()
+    return Drawing(strokes).require_ink()
+
+
+def write_hpgl(drawing: Drawing) -> bytes:
+    output = ["IN;SP1;PA;"]
+    for stroke in drawing.require_ink().strokes:
+        points = []
+        for point in stroke:
+            if any(not math.isfinite(v) or abs(v * UNITS_PER_MM) > MAX_COORDINATE for v in point):
+                raise ConversionError("Drawing exceeds the HPGL coordinate range")
+            points.append(",".join(str(round(v * UNITS_PER_MM)) for v in point))
+        output.append(f"PU{points[0]};PD{','.join(points[1:])};PU;")
+    return ("".join(output) + "SP0;\n").encode("ascii")

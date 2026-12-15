@@ -1,0 +1,89 @@
+import subprocess
+import sys
+
+import pytest
+
+
+def run(*args, **kwargs):
+    return subprocess.run(
+        [sys.executable, "-m", "svg2hpgl", *map(str, args)],
+        capture_output=True,
+        text=True,
+        check=False,
+        **kwargs,
+    )
+
+
+def test_cli_both_directions(fixtures, tmp_path):
+    hpgl = tmp_path / "line.hgl"
+    svg = tmp_path / "line.svg"
+    assert run("to-hpgl", fixtures / "line.svg", "-o", hpgl).returncode == 0
+    result = run("to-svg", hpgl, "-o", svg, "--page-size-mm", 20, 10)
+    assert result.returncode == 0, result.stderr
+    assert 'width="20mm"' in svg.read_text()
+
+
+def test_cli_failure_preserves_existing_output(tmp_path):
+    source, target = tmp_path / "invalid.svg", tmp_path / "output.hgl"
+    source.write_text("<invalid/>")
+    target.write_bytes(b"existing contents")
+    result = run("to-hpgl", source, "-o", target)
+    assert result.returncode == 1
+    assert "SVG" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert target.read_bytes() == b"existing contents"
+
+
+def test_cli_filesystem_and_usage_errors(fixtures, tmp_path):
+    assert run("to-hpgl", tmp_path / "missing.svg", "-o", tmp_path / "x.hgl").returncode == 1
+    assert run("to-hpgl").returncode == 2
+    assert (
+        run("to-hpgl", fixtures / "line.svg", "-o", tmp_path / "missing" / "x.hgl").returncode == 1
+    )
+
+
+@pytest.mark.preview
+def test_preview_commands(fixtures, tmp_path):
+    pytest.importorskip("PIL")
+    for suffix in ("svg", "hgl"):
+        result = run(
+            "render", fixtures / f"line.{suffix}", "-o", tmp_path / f"{suffix}.png", "--dpi", 96
+        )
+        assert result.returncode == 0, result.stderr
+        assert (tmp_path / f"{suffix}.png").read_bytes().startswith(b"\x89PNG")
+    result = run(
+        "compare",
+        fixtures / "line.svg",
+        fixtures / "line.hgl",
+        "--output-dir",
+        tmp_path / "compare",
+    )
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "compare" / "report.json").exists()
+
+
+def test_core_does_not_import_optional_packages(fixtures):
+    code = """
+import sys
+class Block:
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname.split('.')[0] in {'PIL', 'cairosvg', 'ezdxf', 'pymupdf'}:
+            raise ImportError('Preview dependency intentionally unavailable')
+sys.meta_path.insert(0, Block())
+from svg2hpgl import svg_to_hpgl, render_svg, PreviewError
+svg = open(sys.argv[1]).read()
+assert svg_to_hpgl(svg).startswith(b'IN;')
+try:
+    render_svg(svg)
+except PreviewError as exc:
+    assert 'preview' in str(exc)
+else:
+    raise AssertionError('Missing preview dependencies were not reported')
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(fixtures / "line.svg")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
