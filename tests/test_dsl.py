@@ -60,6 +60,23 @@ def test_each_shape_emits_native_commands_in_plotter_units(draw, expected):
     assert body(drawing(draw)) == expected
 
 
+def test_comments_label_sections_on_their_own_lines():
+    plot = Plot(100, 60)
+    plot.comment("Ground")
+    plot.line((1, 2), (3, 4.5))
+    plot.comment("Sun with rays")
+    plot.comment("Sun body")
+    plot.circle((50, 30), 10)
+    assert body(plot) == (
+        '\nCO "Ground";\nPU40,80;PD120,180;PU;\nCO "Sun with rays";\nCO "Sun body";\n'
+        "PU2000,1200;CI400;"
+    )
+    plain = Plot(100, 60)
+    plain.line((1, 2), (3, 4.5))
+    plain.circle((50, 30), 10)
+    assert read_hpgl(plot.hpgl()).items == read_hpgl(plain.hpgl()).items
+
+
 def test_fill_styles_apply_to_later_fills():
     plot = Plot(100, 60)
     plot.fill_style("hatch", spacing=1.5)
@@ -149,6 +166,10 @@ def test_pens_set_color_and_width_and_size_the_palette():
         lambda p: p.fill_style("dots"),
         lambda p: p.fill_style("hatch", spacing=0),
         lambda p: p.line((0, 0), (1e9, 0)),
+        lambda p: p.comment(""),
+        lambda p: p.comment('say "hi"'),
+        lambda p: p.comment("café"),
+        lambda p: p.comment("two\nlines"),
     ],
 )
 def test_invalid_arguments_fail_at_the_call(draw):
@@ -207,6 +228,17 @@ def test_draw_writes_hpgl_previews_and_summary(tmp_path):
     # 120 × 80 mm at 100 DPI, and the grid adds 64 × 40 pixels of axis margins.
     assert Image.open(tmp_path / "house.png").size == (472, 315)
     assert Image.open(tmp_path / "house-grid.png").size == (536, 355)
+
+
+@pytest.mark.preview
+def test_comments_do_not_change_the_preview():
+    from svg2hpgl import render_hpgl
+
+    plain, commented = Plot(20, 10), Plot(20, 10)
+    commented.comment("Line across the page")
+    for plot in (plain, commented):
+        plot.line((2, 5), (18, 5))
+    assert render_hpgl(commented.hpgl(), dpi=100) == render_hpgl(plain.hpgl(), dpi=100)
 
 
 @pytest.mark.preview

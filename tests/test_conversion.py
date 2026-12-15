@@ -166,6 +166,15 @@ def test_default_values_restore_absolute_mode_without_lifting_or_moving_the_pen(
         hpgl_to_svg(b"IN;DF1;SP1;PD40,40;")
 
 
+def test_comments_are_ignored_anywhere_including_polygon_mode():
+    plain = b"IN;SP1;PU40,40;PM0;PD80,40,80,80;PM2;FP;PU;"
+    commented = (
+        b'CO "Start";IN;SP1;CO"pen 1"PU40,40;PM0;CO "edge; PD99,99";'
+        b'PD80,40,80,80;PM2;FP;PU;co\n"done"'
+    )
+    assert hpgl_to_svg(commented) == hpgl_to_svg(plain)
+
+
 def test_deselection_pen_gaps_and_initialization():
     data = b"IN;SP1;PU40,40;PD80,40;SP0;PA400,400;SP1;PD440,400;IN;SP1;PU40,80;PD80,80;"
     root = ET.fromstring(hpgl_to_svg(data, page_size_mm=(20, 20)))
@@ -222,6 +231,8 @@ def test_unsupported_hpgl_fails(data):
         b"IN;SP1;PD1;",
         b"IN;SP1;PDNaN,0;",
         b"IN42;",
+        b"IN;SP1;CO;PD40,40;",
+        b'IN;SP1;CO "unterminated;PD40,40;',
         b"IN;SP1;PD1e3,0;",
         b"IN;SP1;PD1,,2;",
         b"IN;SP1;PD1073741824,0;",

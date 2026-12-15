@@ -83,6 +83,15 @@ class Plot:
         self._body: list[str] = []
         self._max_pen = 1
 
+    def comment(self, text: str) -> None:
+        """Describe the commands that follow with a CO comment on its own line of the HPGL."""
+        if not isinstance(text, str) or not text or not all(" " <= c <= "~" for c in text):
+            raise ConversionError("comment must be a nonempty string of printable ASCII characters")
+        if '"' in text:
+            raise ConversionError("comment cannot contain double quotes, which delimit CO")
+        newline = "" if self._body and self._body[-1].endswith("\n") else "\n"
+        self._body.append(f'{newline}CO "{text}";\n')
+
     def pen(self, number: int, *, color=None, width: float | None = None) -> None:
         """Select a pen. Pens 1–7 default to black, red, green, yellow, blue, magenta, cyan."""
         if not isinstance(number, int) or isinstance(number, bool) or not 1 <= number <= 255:

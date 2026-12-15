@@ -57,7 +57,7 @@ paint and visibility. See the [compass example](examples/compass.svg) and
 [its plotted output](artifacts/reuse/compass.png). Dashed strokes,
 symbol viewports, SVG clipping paths and external references remain unsupported.
 
-HPGL input accepts `IN`, `DF`, `SP`, `PA`, `PR`, `PU`, `PD`, circles (`CI`),
+HPGL input accepts `IN`, `DF`, `SP`, `PA`, `PR`, `PU`, `PD`, comments (`CO`), circles (`CI`),
 center and three-point arcs (`AA`, `AR`, `AT`, `RT`) and cubic Béziers (`BZ`, `BR`).
 The [scaling and windowing guide](docs/scaling.md) covers scaling points
 (`IP`, `IR`), user units (`SC`), clipping (`IW`) and page rotation (`RO`).
@@ -139,14 +139,18 @@ anchoring, rotation and font substitution.
 A drawing script builds a `Plot` in millimeters, with the origin at the bottom
 left and Y up. Each call emits native HP-GL/2, so the output reads like assembly
 for the script. For example, `plot.circle((50, 30), 10)` becomes `PU2000,1200;CI400;`.
+`plot.comment("Red hatched roof")` writes `CO "Red hatched roof";` on its own line
+to label the section that follows.
 
 ```python
 from svg2hpgl import Plot
 
 plot = Plot(120, 80)
+plot.comment("Red hatched roof")
 plot.pen(2, color="firebrick")
 plot.fill_style("hatch", spacing=1.2, angle=30)
 plot.polygon([(16, 45), (40, 62), (64, 45)], fill=True)
+plot.comment("Centered caption")
 plot.pen(1)
 plot.text((60, 6), "HOME SWEET HOME", size=5, anchor="center")
 ```

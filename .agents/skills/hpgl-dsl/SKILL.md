@@ -46,6 +46,7 @@ plot = Plot(width, height)   # page size in mm; pen 1 (black, 0.35 mm) is select
 
 | Call | Draws | HPGL |
 | --- | --- | --- |
+| `plot.comment("Orange sun with rays")` | Nothing. Labels the commands that follow on its own line of the `.hgl` file. Printable ASCII without double quotes. | `CO` |
 | `plot.pen(n, color=None, width=None)` | Selects pen `n` (1–255) and sets its color (CSS name, `"#rrggbb"` or `(r, g, b)`) and width in mm for this pen from now on. Pens 1–7 default to black, red, green, yellow, blue, magenta, cyan at 0.35 mm. | `PC` `PW` `SP` |
 | `plot.line(p1, p2, ...)` | Open polyline | `PU` `PD` |
 | `plot.polygon([p1, p2, p3, ...], fill=False, outline=True)` | Closed polygon | `PM` `FP` `EP` |
@@ -69,7 +70,9 @@ import math
 from svg2hpgl import Plot
 
 plot = Plot(60, 45)
+plot.comment("Frame")
 plot.rect((5, 5), (50, 30))
+plot.comment("Orange hatched sun with eight rays")
 plot.pen(2, color="orange", width=0.5)
 plot.fill_style("hatch", spacing=0.8, angle=45)
 plot.circle((30, 20), 8, fill=True)
@@ -77,6 +80,7 @@ for i in range(8):
     a = math.radians(i * 45)
     plot.line((30 + 10 * math.cos(a), 20 + 10 * math.sin(a)),
               (30 + 13 * math.cos(a), 20 + 13 * math.sin(a)))
+plot.comment("Caption")
 plot.pen(1)
 plot.text((30, 38), "SUN", size=3, anchor="bottom")  # Above the frame
 ```
@@ -85,6 +89,7 @@ See [examples/house.py](../../../examples/house.py) for every method and [its gr
 
 ## Tips
 
+- Start each part of the picture with `plot.comment(...)` saying what it is. The `.hgl` file then reads as named sections, which helps you find the commands for a part when a fix is needed.
 - Use Python for structure: functions for repeated parts (`def tree(x, y, size): ...`), loops for rows and rings, `math` for angles and slopes.
 - Work out shared points with code, for example where a chimney meets a roof slope, instead of guessing. Then check them on the grid preview.
 - For a physical pen plotter, prefer `fill_style("hatch")` to solid fills, and keep the spacing at or above the pen width.

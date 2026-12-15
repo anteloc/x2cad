@@ -20,8 +20,10 @@ from .polygons import POLYGON_COMMANDS, Polygons, hatch, validate_polygon
 
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
 _COMMAND = re.compile(r"[a-zA-Z]{2}")
+_COMMENT = re.compile(r'\s*"([^"]*)"')
 _ARC_PARAMETERS = {"CI": 1, "AA": 3, "AR": 3, "AT": 4, "RT": 4}
 _SUPPORTED = {
+    "CO",
     "DT",
     *LABEL_COMMANDS,
     "IN",
@@ -72,6 +74,13 @@ def commands(data: bytes) -> list[Command]:
         pos = match.end()
         if name in {"IN", "DF"}:
             end_label, print_end = "\x03", False
+        if name == "CO":
+            comment = _COMMENT.match(text, pos)
+            if not comment:
+                raise ConversionError(f"CO at byte {start} needs its comment in double quotes")
+            result.append(Command(name, (), start, comment[1]))
+            pos = comment.end()
+            continue
         if name in {"DT", "LB"}:
             if polygon:
                 raise ConversionError(f"{name} is invalid inside polygon mode")
@@ -191,6 +200,8 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
 
     for command in commands(data):
         name, values = command.name, command.values
+        if name == "CO":
+            continue  # Comments do not change the drawing.
         labels.observe(name, values)
         if name in {"IN", "DF"}:
             polygons = Polygons()

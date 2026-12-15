@@ -337,6 +337,8 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
     labels = Labels()
     # Pass validated tokens directly. ezdxf's tokenizer misses sign separators.
     for command in validated:
+        if command.name == "CO":
+            continue  # Comments do not change the drawing.
         labels.observe(command.name, command.values)
         if command.name in LABEL_COMMANDS:
             plotter = interpreter.plotter
