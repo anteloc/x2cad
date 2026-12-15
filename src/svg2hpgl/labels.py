@@ -1,4 +1,4 @@
-"""Fixed-cell label placement for the raw ASCII HP-GL/2 profile."""
+"""Fixed-cell label placement for HP-GL/2 labels in ASCII and HP Roman-8."""
 
 import math
 import re
@@ -116,7 +116,8 @@ class Labels:
         column, row = divmod((origin % 10) - 1, 3)
         slant = (self.settings.get("SL") or (0,))[0]
         items = []
-        for text in re.findall(r"[ -~]+|[^ -~]", command.text):
+        # Runs of characters, split at control codes such as CR and LF.
+        for text in re.findall(r"[^\x00-\x1f\x7f]+|[\x00-\x1f\x7f]", command.text):
             if text == "\r":
                 position = self.margin
             elif text == "\n":

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from .coordinates import CONFIGURATION
 from .errors import ConversionError
 from .geometry import Frame
-from .hpgl import commands, interpret
+from .hpgl import ENCODING, commands, interpret
 from .labels import LABEL_COMMANDS
 from .linetypes import LINE_COMMANDS
 from .pens import PEN_COMMANDS
@@ -102,7 +102,7 @@ class Program:
     @classmethod
     def read(cls, data: bytes) -> "Program":
         tokens = commands(data)
-        text = data.decode("ascii")
+        text = data.decode(ENCODING)
         ends = [t.offset for t in tokens[1:]] + [len(text)]  # Each command runs to the next.
         heads = [i for i, t in enumerate(tokens) if t.name == "CO"]
         comments = [split_comment(tokens[i].text) for i in heads]
@@ -129,7 +129,7 @@ class Program:
         return cls(preamble, tuple(sections), _state(text, zip(tokens[:head], ends)))
 
     def hpgl(self) -> bytes:
-        return (self.preamble + "".join(s.text for s in self.sections)).encode("ascii")
+        return (self.preamble + "".join(s.text for s in self.sections)).encode(ENCODING)
 
     def select(self, *selectors) -> list[Section]:
         """Find sections by exact id, by 1-based index, or by part of the title, ignoring case."""
@@ -152,7 +152,7 @@ class Program:
         """Keep the selected sections and reduce the others to stubs, which draw nothing."""
         keep = {s.id for s in selected}
         texts = [s.text if s.id in keep else s.stub for s in self.sections]
-        return Program.read((self.state + "".join(texts)).encode("ascii"))
+        return Program.read((self.state + "".join(texts)).encode(ENCODING))
 
     def items(self, section: Section, page: Frame | None = None) -> list:
         """What the section draws, in the state the rest of the program leaves for it."""
@@ -178,7 +178,7 @@ class Program:
                 )
             edits[section.id] = section.text
         texts = [edits.get(s.id, s.text) for s in self.sections]
-        return Program.read((self.preamble + "".join(texts)).encode("ascii"))
+        return Program.read((self.preamble + "".join(texts)).encode(ENCODING))
 
     def stamp(self) -> "Program":
         """Write each implicit id into its comment, so that it survives a new title."""
@@ -186,7 +186,7 @@ class Program:
         for s in self.sections:
             end = _QUOTED.match(s.text, 2).end(1)  # After CO, inside the closing quote.
             texts.append(s.text if s.explicit else f"{s.text[:end]} {{#{s.id}}}{s.text[end:]}")
-        return Program.read((self.preamble + "".join(texts)).encode("ascii"))
+        return Program.read((self.preamble + "".join(texts)).encode(ENCODING))
 
 
 def diff(old: Program, new: Program, page: Frame | None = None) -> list[tuple[str, Section]]:

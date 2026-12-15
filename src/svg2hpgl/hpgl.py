@@ -19,6 +19,9 @@ from .linetypes import LINE_COMMANDS, LineTypes, validate_line
 from .pens import PEN_COMMANDS, Pens, PenWriter, validate_pen
 from .polygons import POLYGON_COMMANDS, Polygons, hatch, validate_polygon
 
+# HP-GL/2's default label character set. Its first half is ASCII, which the rest of a
+# program must use; labels may also use the second half, such as Ø ± ° for dimensions.
+ENCODING = "hp_roman8"
 _NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
 _COMMAND = re.compile(r"[a-zA-Z]{2}")
 _COMMENT = re.compile(r'\s*"([^"]*)"')
@@ -55,9 +58,9 @@ def commands(data: bytes) -> list[Command]:
     if b"\x1b" in data:
         raise UnsupportedFeatureError("PCL wrappers are unsupported; provide raw HP-GL/2")
     try:
-        text = data.decode("ascii")
+        text = data.decode(ENCODING)
     except UnicodeDecodeError as exc:
-        raise ConversionError("The supported HPGL profile requires ASCII input") from exc
+        raise ConversionError("The supported HPGL profile requires Roman-8 (ASCII) input") from exc
     result = []
     polygon = False
     end_label, print_end = "\x03", False
@@ -80,6 +83,8 @@ def commands(data: bytes) -> list[Command]:
             comment = _COMMENT.match(text, pos)
             if not comment:
                 raise ConversionError(f"CO at byte {start} needs its comment in double quotes")
+            if not comment[1].isascii():
+                raise ConversionError(f"CO at byte {start} must be ASCII")
             result.append(Command(name, (), start, comment[1]))
             pos = comment.end()
             continue
@@ -102,7 +107,7 @@ def commands(data: bytes) -> list[Command]:
         values = []
         comma = False
         while pos < len(text) and text[pos] != ";" and not text[pos].isalpha():
-            if text[pos].isspace():
+            if text[pos] in " \t\r\n":
                 pos += 1
                 continue
             if text[pos] == ",":

@@ -26,7 +26,7 @@ scaling, windowing, painting, polygon and text references.
 | Structure | Root SVG, groups, `defs`, local `use` of shapes, groups and other instances, descriptive metadata, legacy `baseProfile` | Symbol viewports, external references, raster images, scripts |
 | SVG text | Left-to-right `text` and simple `tspan` runs, anchors, sizes and styles outlined in Roboto | Original font families, editable text, complex layout, text on a path |
 | HPGL | `IN`, `DF`, `CO`, `SP`, `PA`, `PR`, `PU`, `PD`, `CI`, `AA`, `AR`, `AT`, `RT`, `BZ`, `BR` with case-insensitive commands, optional semicolons, sign separators and real input coordinates | Device setup such as `PS`, encoded polylines, PCL wrappers |
-| HPGL labels | ASCII `LB`, `DT`, `SI`, `SR`, `DI`, `DR`, `LO`, `CP`, `ES` and `SL` with fixed-cell Roboto outlines | Device fonts, alternative encodings, vertical text paths |
+| HPGL labels | `LB` in ASCII and HP Roman-8 (such as Ø ± °), `DT`, `SI`, `SR`, `DI`, `DR`, `LO`, `CP`, `ES` and `SL` with fixed-cell Roboto outlines | Device fonts, other symbol sets, vertical text paths |
 | Areas | `PM`, `FP`, `EP`, `EA`, `ER`, `RA`, `RR`, `EW`, `WG`, `FT1`–`FT4`, solid SVG fills and optional hatch output | Raster patterns, shading and custom anchors |
 | Pens | `SP`, `NP`, `PC`, `PW`, `WU`, RGB and metric or relative widths | Physical pen replacement and device-specific palettes |
 | Line types | `LT` fixed types 1–8 with residue, adaptive types −1 to −8, dots (`LT0`), user patterns (`UL`), relative or metric pattern lengths, dashed outlines and hatch lines | `LT99` restore, line ends and joins (`LA`) |

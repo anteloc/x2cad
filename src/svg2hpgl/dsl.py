@@ -10,7 +10,7 @@ from tinycss2.color3 import parse_color
 
 from .errors import ConversionError
 from .geometry import PEN_WIDTH_MM, UNITS_PER_MM, page_size
-from .hpgl import _pairs, commands, read_hpgl
+from .hpgl import ENCODING, _pairs, commands, read_hpgl
 from .sections import check_id, implicit_id
 
 # Label origins (LO) by position of the anchor point on the text.
@@ -271,9 +271,19 @@ class Plot:
     def text(
         self, at, string: str, *, size: float = 3.5, anchor: str = "bottom-left", angle: float = 0
     ) -> None:
-        """Write printable ASCII. `size` is the character height in mm; `anchor` sits at `at`."""
-        if not isinstance(string, str) or not string or not all(" " <= c <= "~" for c in string):
-            raise ConversionError("text must be a nonempty string of printable ASCII characters")
+        """Write a label. `size` is the character height in mm; `anchor` sits at `at`.
+
+        Use printable ASCII, plus Roman-8 symbols such as Ø ± ° for dimensions.
+        """
+        if not isinstance(string, str) or not string or not string.isprintable():
+            raise ConversionError("text must be a nonempty string of printable characters")
+        try:
+            string.encode(ENCODING)
+        except UnicodeEncodeError:
+            raise ConversionError(
+                f"text {string!r} has characters outside HP Roman-8, such as ² ³ ×. "
+                "Use ASCII or Roman-8 symbols such as Ø ± °"
+            ) from None
         if anchor not in ANCHORS:
             raise ConversionError(f"anchor must be one of {', '.join(ANCHORS)}")
         (start,) = _xy([at], 1, "text")
@@ -299,7 +309,7 @@ class Plot:
         """Return the validated HP-GL/2 program."""
         palette = 1 << self._max_pen.bit_length()
         header = f"IN;{f'NP{palette};' if palette > 2 else ''}SP1;PA;"
-        data = (header + "".join(self._body) + "PU;SP0;\n").encode("ascii")
+        data = (header + "".join(self._body) + "PU;SP0;\n").encode(ENCODING)
         read_hpgl(data)  # Raise ConversionError now rather than in a renderer or plotter.
         return data
 

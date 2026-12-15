@@ -7,7 +7,7 @@ description: 'Draw pictures as HP-GL/2 plotter files by writing Python with the 
 
 Write a Python script that builds a `Plot`. The `draw` command runs it, writes the HP-GL/2 program and renders two PNGs for you to inspect. Each `Plot` call emits one to three native HP-GL/2 commands, so the `.hgl` file is a readable trace of your code.
 
-For organic or artistic shapes such as hands, figures, trees or landscapes, use the [hpgl-sculpt skill](../hpgl-sculpt/SKILL.md). It builds on this `Plot`.
+For organic or artistic shapes such as hands, figures, trees or landscapes, use the [hpgl-sculpt skill](../hpgl-sculpt/SKILL.md). For engineering drawings with sheets, dimensions, sections and parts lists, use the [hpgl-drafting skill](../hpgl-drafting/SKILL.md). Both build on this `Plot`.
 
 ## The loop
 
@@ -58,7 +58,7 @@ plot = Plot(width, height)   # page size in mm; pen 1 (black, 0.35 mm) is select
 | `plot.wedge(center, r, start, sweep, fill=False, outline=True)` | Pie slice | `WG` `EW` |
 | `plot.bezier(start, c1, c2, end, ...)` | Cubic Bézier curves. Add three more points per extra curve. | `BZ` |
 | `plot.spline([p1, p2, ...], closed=False, fill=False, outline=True)` | Smooth curve through every point, one native Bézier per span (centripetal Catmull-Rom, so no overshoot or loops). Repeat a point to make a sharp corner there. Only a closed spline can be filled. | `BZ`, with `PM` `FP` `EP` when closed |
-| `plot.text(at, "TEXT", size=3.5, anchor="bottom-left", angle=0)` | Printable ASCII label. `size` is the character height in mm. Each character advances 0.7 × size. | `SI` `LO` `DI` `LB` |
+| `plot.text(at, "TEXT", size=3.5, anchor="bottom-left", angle=0)` | Label in printable ASCII plus HP Roman-8 symbols such as Ø ± ° µ ½ (not ² ³ ×). `size` is the character height in mm. Each character advances 0.7 × size. | `SI` `LO` `DI` `LB` |
 | `plot.fill_style("solid" \| "hatch" \| "crosshatch", spacing=1, angle=0)` | Fill style for later `fill=True` shapes. Hatching uses parallel pen lines `spacing` mm apart. | `FT` |
 | `plot.line_type("solid" \| "hidden" \| "center" \| "phantom" \| "dotted", scale=1)` | Line type for later lines, outlines and hatch lines (not text), in ISO 128-2 proportions of the drawing pen's width: hidden 12 dash, 3 gap; center 24, 3, ½ dot, 3; phantom 24, 3, ½, 3, ½, 3; dotted ½, 3. `scale` lengthens the pattern. Every shape starts on a whole dash. | `UL` once, then `LT` per shape |
 

@@ -200,6 +200,31 @@ lists the sections that changed, were added, removed or moved, or now draw
 differently because of state another section sets. `stamp` writes implicit
 ids into a file's comments.
 
+## Engineering drawings
+
+The drafting module adds ISO drawing conventions to a `Plot`: sheet frames with
+grid zones, title blocks, parts lists, views at a scale, dimensions in model
+millimeters, center lines, section planes, details, balloons and simplified
+springs, threads and bearings. Labels can use the Roman-8 symbols Ø ± °.
+
+```python
+from svg2hpgl import Plot
+from svg2hpgl import drafting as d
+
+plot = Plot(420, 297)
+d.pens(plot, 0.5)
+sheet = d.sheet(plot)
+front = d.View(plot, (50, 215), scale=1)
+front.chain([(0, -8), (28, -15), (70, -20)], -33)
+front.linear((34, -15), (34, 15), 0, axis="y", text="Ø{} k6", at=0.72)
+```
+
+![A shaft assembly drawing with a section, a detail, a parts list and a title block](examples/drafting.png)
+
+[The shaft assembly](examples/drafting.py) uses most of the module. The
+[hpgl-drafting skill](.agents/skills/hpgl-drafting/SKILL.md) documents the API
+and drafting practice for agents.
+
 ## Sculpt organic shapes
 
 The sculpt DSL handles irregular, artistic forms. Shapes are signed distance

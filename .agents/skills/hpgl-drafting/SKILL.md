@@ -1,0 +1,82 @@
+---
+name: hpgl-drafting
+description: 'Make engineering and technical drawings (mechanical parts, assemblies, general arrangements, schematics) as HP-GL/2 with the svg2hpgl drafting module on a Plot: ISO 5457 sheets with grid zones, ISO 7200 title blocks, parts lists, views at a scale, ISO 129 dimensions (linear, chain, baseline, radius, diameter, angular), center lines and marks, section planes, detail circles, balloons whose leaders never cross, body grids, and simplified springs, threads, bearings and break lines. Use when asked for a mechanical, engineering or technical drawing, a blueprint-style sheet, or dimensions on a drawing.'
+---
+
+# Engineering drawings with the drafting module
+
+Write a Python drawing script as in the [hpgl-dsl skill](../hpgl-dsl/SKILL.md), which covers the `draw` loop, `Plot` and its line types. Then add the drafting module, which puts ISO drawing conventions on the same `Plot`:
+
+```python
+from svg2hpgl import Plot
+from svg2hpgl import drafting as d
+
+plot = Plot(420, 297)  # A3 landscape
+d.pens(plot, 0.5)  # Pen 1 thick 0.5 mm (d.THICK); pen 2 thin 0.25 mm (d.THIN)
+sheet = d.sheet(plot)  # Frame, centring marks and zones; sheet.frame is the drawing area
+front = d.View(plot, origin=(50, 215), scale=1)  # Model (0, 0) at sheet (50, 215)
+front.linear((0, -8), (240, -13), -41, axis="x")  # Writes 240, the model distance
+```
+
+Run `uv run --extra preview svg2hpgl draw name.py` and check the previews. [examples/drafting.py](../../../examples/drafting.py) is a complete A3 assembly drawing with a front view, a section, a detail, a parts list and a title block. See [its preview](../../../examples/drafting.png).
+
+## Units and conventions of the API
+
+- A `View` maps **model millimeters** to the sheet: `view(x, y)`, `view.points(list)`, `view.length(v)`. `view.ratio` is its scale as written on drawings, such as `1:20`. Draw part outlines with `plot.polygon(view.points(...))` and similar calls.
+- Dimension values are **model** distances, so a 1:20 view still reads 2271. Offsets, radii of dimension arcs and text sizes are **sheet** millimeters.
+- In `text`, `{}` is the measured value. Examples: `"Ø{} k6"`, `"{} ±0.1"`, `"M{}"`, `"R{}"`.
+- Each call selects the pens it needs, `view.thick` and `view.thin`, and leaves the line type and fill style solid. Select your own pen before drawing outlines again.
+- Text can use the Roman-8 symbols **Ø ± ° µ ½** besides ASCII. It cannot use ² ³ or ×, so write `CM3` and `2 X 45°`.
+
+## API
+
+| Call | Draws |
+| --- | --- |
+| `d.pens(plot, group=0.5)` | ISO 128 line group: thick pen 1 of `group` mm, thin pen 2 of half that, both black |
+| `d.sheet(plot, zones=True)` | ISO 5457 frame with a 20 mm filing margin on the left and 10 mm elsewhere, centring marks, and zones about 50 mm long, numbered left to right and lettered top down without I and O. Returns a `Sheet` with `.frame` (the drawing area) and `.zone(point)`, such as `"C4"`. |
+| `d.title_block(plot, sheet.frame, title, {label: value, ...}, subtitle=None, columns=4, first_angle=True)` | ISO 7200 block, 180 mm wide, in the bottom-right corner: the title, the fields as labeled cells, and a projection symbol cell. Returns its `Frame`. |
+| `d.table(plot, top_left, [(heading, width[, "left" / "center" / "right"]), ...], rows, size=2.5, row=6)` | A parts list or data table, growing down. Returns its `Frame`. Place a parts list directly above the title block. |
+| `d.projection_symbol(plot, center, height, first_angle=True)` | The ISO 5456-2 first-angle (or third-angle) symbol |
+| `View(plot, origin, scale, size=2.5)` | A view. `size` is the dimension text height, and also the arrow length and balloon radius. |
+| `view.title(at, "SECTION A-A", subtitle=None)` | Writes `SECTION A-A  1:2` at twice `size`, with an optional subtitle under it |
+| `view.linear(a, b, offset, axis=None, text="{}", decimals=0, at=0.5)` | A linear dimension with extension lines. `axis="x"`: positive offsets go up. `axis="y"`: positive offsets go right. `None`: aligned with a→b, positive offsets to its left. `at` places the text along the line. |
+| `view.chain(points, offset, axis="x")` | Consecutive dimensions on one line (chain dimensioning) |
+| `view.baseline(points, offset, step=3 × size, axis="x")` | Every point from the first, on stacked lines (baseline dimensioning) |
+| `view.radius(center, r, angle=45)` / `view.diameter(center, r, angle=45)` | `R` from the center with one arrow / `Ø` across the circle, with the text outside |
+| `view.angular(vertex, start, end, radius)` | An arc from `start` to `end` degrees counterclockwise, with extension lines, labeled such as `45°` |
+| `view.center_line(a, b, extend=2)` / `view.center_mark(center, r, extend=2)` | ISO center lines. Marks cross on long dashes at the center. |
+| `view.cutting_plane(a, b, "A", look="left")` | Section plane: thin center line with thick ends, arrows looking to the `look` side of a→b, and the letters |
+| `view.detail(center, r, "B")` | Thin circle around a detail, with its letter |
+| `view.balloons([(number, target), ...], y=rail)` (or `x=rail`) | Item balloons on a straight rail, leaders ending in a dot on each target. Balloons never overlap, and their leaders never cross. |
+| `view.grid(step, (x0, x1), (y0, y1), names=("X", "Z"), pen=None)` | Model coordinate grid lines, labeled such as `X400`, for vehicle body grids |
+| `view.spring(a, b, diameter, coils)` | ISO 2162 simplified compression spring (zigzag) |
+| `view.thread(a, b, major, minor=0.85 × major)` | ISO 6410 external thread: crests thick, roots thin, thick limit line at b |
+| `view.bearing(center, width, height)` | ISO 8826-1 rolling bearing: a rectangle with a free-standing cross. Draw one each side of the axis. |
+| `view.break_line(a, b)` | Thin break line with a zigzag, for partial or interrupted views |
+
+## Drafting practice
+
+- **Lines (ISO 128):**
+  - Visible outlines thick. Dimensions, extension lines, leaders, hatching, center lines and threads' roots thin.
+  - `plot.line_type("hidden")` for hidden edges. Show them only where they help.
+  - `"center"` for axes, the centers of circles and planes of symmetry. Let them overshoot outlines by about 2 mm.
+  - `"phantom"` for adjacent parts and the extreme positions of moving parts.
+- **Views:**
+  - Choose the most informative view as the front view.
+  - In first-angle projection, the default here, the top view goes below the front view, the view from the left goes on the right, and so on. Align views with each other.
+  - Show `d.projection_symbol` in the title block, and title every view that is not in its usual place, such as `SECTION A-A` or `DETAIL B`, with its scale.
+- **Sections:**
+  - Hatch cut faces with thin lines at 45°. Give adjacent parts different directions or spacing.
+  - Do not hatch shafts, keys, pins, bolts or ribs cut along their length, and do not hatch glass.
+  - In an assembly, every part in a section keeps one hatching.
+- **Dimensions (ISO 129-1):**
+  - Dimension each feature once, in the view that shows it best, outside the outline where possible.
+  - Do not cross dimension lines with each other or with extension lines. Keep text clear of other lines: move it with `at=`, or offset the dimension.
+  - Chain (`chain`) for consecutive features, baseline (`baseline`) for positions from one datum.
+  - Diameters of turned parts go in the side view as `linear(..., axis="y", text="Ø{}")` across the part, with `at=0.7` to keep the text off the axis.
+  - Write fits and tolerances in the text, such as `"Ø{} H7"` or `"{} ±0.05"`. Keep text at 2.5 mm or more on A3 and A4.
+- **Parts:**
+  - Number every part with `balloons` on a rail beside the view, in the order the parts list uses.
+  - List the parts directly above the title block: `ITEM`, `QTY`, `DESCRIPTION` and `MATERIAL` or the standard part designation, such as `DEEP GROOVE BALL BEARING 6206`.
+- **Notes:** write general notes such as units, `GENERAL TOLERANCES ISO 2768-M` and edge breaks near the title block, numbered.
+- **Sections of the file:** start each view and each part of it with `plot.comment("View: part", id="view-part")`. Then you can render, compare and fix one part at a time with the `sections` commands of the [hpgl-dsl skill](../hpgl-dsl/SKILL.md#fix-one-part-at-a-time).
