@@ -1230,6 +1230,10 @@ dependencies = [
 cad = [
     { name = "build123d" },
 ]
+dxf = [
+    { name = "ezdxf" },
+    { name = "pillow" },
+]
 preview = [
     { name = "cairosvg" },
     { name = "ezdxf" },
@@ -1255,10 +1259,12 @@ requires-dist = [
     { name = "contourpy", marker = "extra == 'sculpt'", specifier = ">=1.3,<2" },
     { name = "cssselect2", specifier = ">=0.8,<1" },
     { name = "defusedxml", specifier = ">=0.7.1,<1" },
+    { name = "ezdxf", marker = "extra == 'dxf'", specifier = ">=1.4.5,<2" },
     { name = "ezdxf", marker = "extra == 'preview'", specifier = ">=1.4.5,<2" },
     { name = "font-roboto", specifier = "==0.0.1" },
     { name = "fonttools", specifier = ">=4.50,<5" },
     { name = "numpy", marker = "extra == 'sculpt'", specifier = ">=2,<3" },
+    { name = "pillow", marker = "extra == 'dxf'", specifier = ">=11,<14" },
     { name = "pillow", marker = "extra == 'preview'", specifier = ">=11,<14" },
     { name = "pyclipper", specifier = ">=1.4,<2" },
     { name = "pymupdf", marker = "extra == 'preview'", specifier = ">=1.24,<2" },
@@ -1266,7 +1272,7 @@ requires-dist = [
     { name = "tinycss2", specifier = ">=1.4,<2" },
     { name = "uharfbuzz", specifier = ">=0.50,<1" },
 ]
-provides-extras = ["preview", "sculpt", "cad"]
+provides-extras = ["dxf", "preview", "sculpt", "cad"]
 
 [package.metadata.requires-dev]
 dev = [

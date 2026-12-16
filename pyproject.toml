@@ -1,7 +1,7 @@
 [project]
 name = "svg2hpgl"
 version = "0.1.0"
-description = "Convert between SVG and HP-GL/2 plotter graphics"
+description = "Convert SVG and DXF drawings to and from HP-GL/2 plotter graphics"
 readme = "README.md"
 license-files = ["LICENSE", "CC-BY-SA-4.0"]
 authors = [
@@ -23,6 +23,10 @@ dependencies = [
 svg2hpgl = "svg2hpgl:main"
 
 [project.optional-dependencies]
+dxf = [
+    "ezdxf>=1.4.5,<2",
+    "pillow>=11,<14",
+]
 preview = [
     "cairosvg>=2.8,<3",
     "ezdxf>=1.4.5,<2",
