@@ -1,10 +1,12 @@
 """Model-space DXF exchange in physical millimeters."""
 
 from io import StringIO
+from itertools import pairwise
 
 import pytest
 
-from svg2hpgl import ConversionError, UnsupportedFeatureError
+from svg2hpgl import ConversionError, UnsupportedFeatureError, dxf_to_hpgl, hpgl_to_dxf
+from svg2hpgl.hpgl import read_hpgl
 
 ezdxf = pytest.importorskip("ezdxf")
 pytest.importorskip("PIL")
@@ -52,10 +54,6 @@ def test_unknown_units_fail():
 def test_binary_profile_is_explicitly_unsupported():
     with pytest.raises(UnsupportedFeatureError, match="Binary"):
         load_dxf(b"AutoCAD Binary DXF\r\n\x1a\x00")
-
-
-from svg2hpgl import dxf_to_hpgl, hpgl_to_dxf
-from svg2hpgl.hpgl import read_hpgl
 
 
 def decode(data):
@@ -134,4 +132,61 @@ def test_no_projection_of_3d_lines(start, end):
     doc = ezdxf.new(units=4)
     doc.modelspace().add_line(start, end)
     with pytest.raises(UnsupportedFeatureError, match="3D"):
+        dxf_to_hpgl(encode(doc))
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("bulge, apex", [(1, -5), (-1, 5)])
+def test_bulges_keep_traversal_and_close(legacy, bulge, apex):
+    doc = ezdxf.new(units=4)
+    if legacy:
+        poly = doc.modelspace().add_polyline2d([(0, 0), (10, 0), (10, 10)], close=True)
+        poly.vertices[0].dxf.bulge = bulge
+    else:
+        doc.modelspace().add_lwpolyline(
+            [(0, 0, bulge), (10, 0, 0), (10, 10, 0)], format="xyb", close=True
+        )
+    (path,) = read_hpgl(dxf_to_hpgl(encode(doc))).strokes
+    assert path[0] == path[-1] == (0, 0)
+    assert path[-3:-1] == ((10, 0), (10, 10))
+    assert min(abs(y - apex) for x, y in path[:-2]) < 0.035
+
+
+def test_circular_geometry_in_inches_and_reverse_normal():
+    import math
+
+    from svg2hpgl.dxf import read_dxf
+
+    doc = ezdxf.new(units=1)
+    model = doc.modelspace()
+    model.add_circle((0, 0), 2)
+    model.add_arc((2, 0), 1, 0, 90, dxfattribs={"extrusion": (0, 0, -1)})
+    circle, arc = read_dxf(encode(doc)).strokes
+    assert circle[0] == circle[-1]
+    for a, b in pairwise(circle):
+        assert 50.8 - math.hypot((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) <= 0.02
+    assert arc[0] == pytest.approx((-76.2, 0))
+    assert arc[-1] == pytest.approx((-50.8, 25.4))
+
+
+def test_ellipse_and_spline():
+    doc = ezdxf.new(units=4)
+    model = doc.modelspace()
+    model.add_ellipse((10, 10), major_axis=(4, 0), ratio=0.5)
+    model.add_spline([(0, 0), (2, 2), (4, 0)])
+    ellipse, spline = read_hpgl(dxf_to_hpgl(encode(doc))).strokes
+    assert ellipse[0] == ellipse[-1] == (14, 10)
+    assert max(y for x, y in ellipse) == 12
+    assert spline[0] == (0, 0) and spline[-1] == (4, 0)
+    assert max(y for x, y in spline) == pytest.approx(2, abs=0.03)
+
+
+def test_tilted_extrusion_and_wide_paths_rejected():
+    doc = ezdxf.new(units=4)
+    circle = doc.modelspace().add_circle((0, 0), 1, dxfattribs={"extrusion": (1, 0, 1)})
+    with pytest.raises(UnsupportedFeatureError, match="CIRCLE.*3D"):
+        dxf_to_hpgl(encode(doc))
+    doc.modelspace().delete_entity(circle)
+    doc.modelspace().add_lwpolyline([(0, 0), (1, 1)], dxfattribs={"const_width": 1})
+    with pytest.raises(UnsupportedFeatureError, match="width"):
         dxf_to_hpgl(encode(doc))

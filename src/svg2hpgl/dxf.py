@@ -1,11 +1,13 @@
 """Optional ASCII DXF support. All drawing coordinates are converted to mm."""
 
+import math
 from io import StringIO
 from itertools import pairwise
 
 from .coordinates import clip_segment
+from .curves import TOLERANCE_MM
 from .errors import ConversionError, UnsupportedFeatureError
-from .geometry import Drawing, Frame, Pen, Trace, check_point
+from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing, Frame, Pen, Trace, check_point
 
 try:
     import ezdxf
@@ -54,10 +56,17 @@ def unsupported(entity, reason):
     )
 
 
-def _vertices(entity):
-    kind = entity.dxftype()
-    if entity.dxf.get("thickness", 0):
+def _validate_plane(entity):
+    normal = getattr(entity.dxf, "extrusion", None)
+    if normal is not None and (normal.x or normal.y or not normal.z):
+        unsupported(entity, "3D extrusion")
+    if getattr(entity.dxf, "thickness", 0):
         unsupported(entity, "3D thickness")
+
+
+def _vertices(entity, tolerance):
+    kind = entity.dxftype()
+    _validate_plane(entity)
     if kind == "LINE":
         if entity.dxf.start.z != entity.dxf.end.z:
             unsupported(entity, "3D line")
@@ -65,12 +74,44 @@ def _vertices(entity):
     if kind in {"LWPOLYLINE", "POLYLINE"}:
         if kind == "POLYLINE" and not entity.is_2d_polyline:
             unsupported(entity, "3D or mesh polyline")
-        if entity.has_width or entity.has_arc:
-            unsupported(entity, "polyline width or bulge")
+        if entity.has_width:
+            unsupported(entity, "geometric polyline width")
+        if kind == "POLYLINE" and entity.dxf.flags & 6:
+            unsupported(entity, "curve-fitted POLYLINE")
         points = list(entity.vertices_in_wcs() if kind == "LWPOLYLINE" else entity.points_in_wcs())
         if entity.is_closed and points:
             points.append(points[0])
+        if entity.has_arc:
+            # DXF arcs run counterclockwise, so a negative bulge swaps endpoints.
+            path = points[:1]
+            for segment, (a, b) in zip(entity.virtual_entities(), pairwise(points), strict=True):
+                if segment.dxftype() == "ARC":
+                    arc = _vertices(segment, tolerance)
+                    if a.distance(arc[0]) > a.distance(arc[-1]):
+                        arc.reverse()
+                    path.extend(arc[1:-1])
+                path.append(b)
+            return path
         return points
+    if kind in {"ARC", "CIRCLE", "ELLIPSE", "SPLINE"}:
+        if kind in {"CIRCLE", "ARC"}:
+            radius = entity.dxf.radius
+            if (
+                not math.isfinite(radius)
+                or not 0 < radius * TOLERANCE_MM / tolerance <= MAX_COORDINATE / UNITS_PER_MM
+            ):
+                raise ConversionError(f"Invalid or excessive DXF {kind} radius")
+            tolerance = min(tolerance, radius / 8)
+        if kind == "ELLIPSE" and entity.dxf.major_axis.z:
+            unsupported(entity, "3D major axis")
+        if kind == "SPLINE":
+            for controls in (entity.control_points, entity.fit_points):
+                if len({point[2] for point in controls}) > 1:
+                    unsupported(entity, "3D spline")
+        vertices = list(entity.flattening(tolerance))
+        if len(vertices) > 2 and vertices[0].isclose(vertices[-1], rel_tol=0, abs_tol=1e-10):
+            vertices[-1] = vertices[0]
+        return vertices
     unsupported(entity, "expected 2D model-space geometry")
 
 
@@ -97,7 +138,12 @@ def read_dxf(data: bytes, dxf_units: str | None = None, page: Frame | None = Non
     doc, scale = load_dxf(data, dxf_units)
     items = []
     for entity in doc.modelspace():
-        points = [(p.x * scale, p.y * scale) for p in _vertices(entity)]
+        try:
+            points = [(p.x * scale, p.y * scale) for p in _vertices(entity, TOLERANCE_MM / scale)]
+        except ConversionError:
+            raise
+        except (ezdxf.DXFError, ValueError, IndexError, ArithmeticError, RecursionError) as exc:
+            raise ConversionError(f"Invalid DXF {entity.dxftype()}: {exc}") from exc
         if len(points) < 2:
             raise ConversionError("Invalid DXF path with fewer than two vertices")
         for point in points:
