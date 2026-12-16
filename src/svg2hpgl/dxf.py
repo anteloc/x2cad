@@ -1,8 +1,11 @@
 """Optional ASCII DXF support. All drawing coordinates are converted to mm."""
 
 from io import StringIO
+from itertools import pairwise
 
+from .coordinates import clip_segment
 from .errors import ConversionError, UnsupportedFeatureError
+from .geometry import Drawing, Frame, Pen, Trace, check_point
 
 try:
     import ezdxf
@@ -43,3 +46,78 @@ def load_dxf(data: bytes, dxf_units: str | None = None) -> tuple[ezdxf.document.
     raise ConversionError(
         "Missing or unsupported DXF units. Supply --dxf-units mm, cm, m, in or ft"
     )
+
+
+def unsupported(entity, reason):
+    raise UnsupportedFeatureError(
+        f"Unsupported DXF {entity.dxftype()} on layer {entity.dxf.layer!r}: {reason}"
+    )
+
+
+def _vertices(entity):
+    kind = entity.dxftype()
+    if entity.dxf.get("thickness", 0):
+        unsupported(entity, "3D thickness")
+    if kind == "LINE":
+        if entity.dxf.start.z != entity.dxf.end.z:
+            unsupported(entity, "3D line")
+        return [entity.dxf.start, entity.dxf.end]
+    if kind in {"LWPOLYLINE", "POLYLINE"}:
+        if kind == "POLYLINE" and not entity.is_2d_polyline:
+            unsupported(entity, "3D or mesh polyline")
+        if entity.has_width or entity.has_arc:
+            unsupported(entity, "polyline width or bulge")
+        points = list(entity.vertices_in_wcs() if kind == "LWPOLYLINE" else entity.points_in_wcs())
+        if entity.is_closed and points:
+            points.append(points[0])
+        return points
+    unsupported(entity, "expected 2D model-space geometry")
+
+
+def _strokes(points, pen, page):
+    if not page:
+        yield Trace(tuple(points), pen)
+        return
+    bounds = (0, 0, page.width, page.height)
+    active = []
+    for a, b in pairwise(points):
+        part = clip_segment(a, b, bounds)
+        if active and (not part or part[0] != active[-1]):
+            yield Trace(tuple(active), pen)
+            active.clear()
+        if part:
+            if not active:
+                active.append(part[0])
+            active.append(part[1])
+    if active:
+        yield Trace(tuple(active), pen)
+
+
+def read_dxf(data: bytes, dxf_units: str | None = None, page: Frame | None = None) -> Drawing:
+    doc, scale = load_dxf(data, dxf_units)
+    items = []
+    for entity in doc.modelspace():
+        points = [(p.x * scale, p.y * scale) for p in _vertices(entity)]
+        if len(points) < 2:
+            raise ConversionError("Invalid DXF path with fewer than two vertices")
+        for point in points:
+            check_point(point)
+        items.extend(_strokes(points, Pen(), page))
+    return Drawing(items, page).require_ink()
+
+
+def write_dxf(drawing: Drawing) -> bytes:
+    doc = ezdxf.new("R2010", units=units.MM)
+    model = doc.modelspace()
+    for item in drawing.items:
+        if not isinstance(item, Trace) or len(item.points) < 2:
+            raise UnsupportedFeatureError("Cannot export DXF areas or dots")
+        points = item.points
+        if len(points) == 2:
+            model.add_line(*points)
+        else:
+            closed = points[0] == points[-1]
+            model.add_lwpolyline(points[:-1] if closed else points, close=closed)
+    output = StringIO()
+    doc.write(output)
+    return output.getvalue().encode("utf-8")

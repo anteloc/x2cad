@@ -1,4 +1,4 @@
-"""Convert a deliberately small, documented subset of SVG and raw HP-GL/2."""
+"""Convert SVG and DXF drawings to and from raw HP-GL/2."""
 
 from .dsl import Plot
 from .errors import ConversionError, PreviewError, UnsupportedFeatureError
@@ -13,6 +13,8 @@ __all__ = [
     "PreviewError",
     "UnsupportedFeatureError",
     "compare_files",
+    "dxf_to_hpgl",
+    "hpgl_to_dxf",
     "hpgl_to_svg",
     "render_hpgl",
     "render_svg",
@@ -30,6 +32,28 @@ def hpgl_to_svg(hpgl: bytes, *, page_size_mm: tuple[float, float] | None = None)
     page = Frame.page(page_size_mm) if page_size_mm is not None else None
     drawing = read_hpgl(hpgl, page)
     return write_svg(drawing, page or drawing.ink_frame())
+
+
+def dxf_to_hpgl(
+    dxf: bytes,
+    *,
+    dxf_units: str | None = None,
+    page_size_mm: tuple[float, float] | None = None,
+    hatch_spacing_mm: float | None = None,
+) -> bytes:
+    """Plot DXF model space at its physical scale, retaining the CAD origin."""
+    from .dxf import read_dxf
+
+    page = Frame.page(page_size_mm) if page_size_mm is not None else None
+    return write_hpgl(read_dxf(dxf, dxf_units, page), hatch_spacing_mm=hatch_spacing_mm)
+
+
+def hpgl_to_dxf(hpgl: bytes, *, page_size_mm: tuple[float, float] | None = None) -> bytes:
+    """Export plotted geometry as ASCII DXF R2010 in millimeters."""
+    from .dxf import write_dxf
+
+    page = Frame.page(page_size_mm) if page_size_mm is not None else None
+    return write_dxf(read_hpgl(hpgl, page))
 
 
 def main() -> None:

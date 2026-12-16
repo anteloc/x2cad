@@ -6,7 +6,16 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from . import Plot, compare_files, hpgl_to_svg, render_hpgl, render_svg, svg_to_hpgl
+from . import (
+    Plot,
+    compare_files,
+    dxf_to_hpgl,
+    hpgl_to_dxf,
+    hpgl_to_svg,
+    render_hpgl,
+    render_svg,
+    svg_to_hpgl,
+)
 from .errors import ConversionError
 from .geometry import Drawing, Frame
 from .io import atomic_write
@@ -23,6 +32,14 @@ def _page_option(parser: argparse.ArgumentParser) -> None:
         nargs=2,
         metavar=("WIDTH", "HEIGHT"),
         help="Set the physical page and clipping bounds. Required for page-relative HPGL scaling and rotation.",
+    )
+
+
+def _units_option(parser):
+    parser.add_argument(
+        "--dxf-units",
+        choices=("mm", "cm", "m", "in", "ft"),
+        help="Override DXF drawing units. Required for unitless input.",
     )
 
 
@@ -198,19 +215,22 @@ def _sections(args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Convert drawings between SVG and raw HP-GL/2.")
+    parser = argparse.ArgumentParser(
+        description="Convert SVG and DXF drawings to and from raw HP-GL/2."
+    )
     subcommands = parser.add_subparsers(dest="command", required=True)
     for name, description in (
-        ("to-hpgl", "Convert SVG to raw HPGL"),
+        ("to-hpgl", "Convert SVG or DXF to raw HPGL"),
+        ("to-dxf", "Convert raw HPGL to DXF (requires dxf extra)"),
         ("to-svg", "Convert raw HPGL to SVG"),
         ("render", "Render SVG or HPGL to PNG (requires preview extra)"),
     ):
         command = subcommands.add_parser(name, help=description)
         command.add_argument("input", type=Path)
         command.add_argument("-o", "--output", type=Path, required=True)
-        if name != "to-hpgl":
-            _page_option(command)
-        else:
+        _page_option(command)
+        if name == "to-hpgl":
+            _units_option(command)
             command.add_argument(
                 "--hatch-spacing-mm",
                 type=float,
@@ -261,11 +281,26 @@ def main(argv: list[str] | None = None) -> None:
             return
         if args.input.resolve() == args.output.resolve():
             raise ConversionError("Input and output paths must be different")
-        if args.command == "to-hpgl":
+        if args.command == "to-hpgl" and args.input.suffix.lower() == ".dxf":
+            result = dxf_to_hpgl(
+                args.input.read_bytes(),
+                dxf_units=args.dxf_units,
+                page_size_mm=args.page_size_mm,
+                hatch_spacing_mm=args.hatch_spacing_mm,
+            )
+        elif args.command == "to-hpgl":
+            if args.dxf_units or args.page_size_mm:
+                raise ConversionError("These page or unit overrides require DXF input for to-hpgl")
             result = svg_to_hpgl(
                 args.input.read_text(encoding="utf-8"), hatch_spacing_mm=args.hatch_spacing_mm
             )
+        elif args.command == "to-dxf":
+            if file_format(args.input) != "hpgl":
+                raise ConversionError("to-dxf requires HPGL input")
+            result = hpgl_to_dxf(args.input.read_bytes(), page_size_mm=args.page_size_mm)
         elif args.command == "to-svg":
+            if args.input.suffix.lower() == ".dxf":
+                raise ConversionError("to-svg requires HPGL input")
             result = hpgl_to_svg(args.input.read_bytes(), page_size_mm=args.page_size_mm).encode()
         elif file_format(args.input) == "svg":
             result = render_svg(

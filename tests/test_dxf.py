@@ -52,3 +52,86 @@ def test_unknown_units_fail():
 def test_binary_profile_is_explicitly_unsupported():
     with pytest.raises(UnsupportedFeatureError, match="Binary"):
         load_dxf(b"AutoCAD Binary DXF\r\n\x1a\x00")
+
+
+from svg2hpgl import dxf_to_hpgl, hpgl_to_dxf
+from svg2hpgl.hpgl import read_hpgl
+
+
+def decode(data):
+    doc = ezdxf.read(StringIO(data.decode()))
+    audit = doc.audit()
+    assert not audit.errors and not audit.fixes
+    return doc
+
+
+def test_dxf_line_round_trip_keeps_negative_origin_and_units():
+    plot = dxf_to_hpgl(MINIMAL, dxf_units="in")
+    assert b"PU-1016,0;PD2032,1016;" in plot
+    doc = decode(hpgl_to_dxf(plot))
+    assert doc.dxfversion == "AC1024" and doc.units == 4
+    (line,) = doc.modelspace()
+    assert line.dxftype() == "LINE"
+    assert tuple(line.dxf.start) == pytest.approx((-25.4, 0, 0))
+    assert tuple(line.dxf.end) == pytest.approx((50.8, 25.4, 0))
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_closed_polylines_and_paper_space(legacy):
+    doc = ezdxf.new("R2010", units=4)
+    add = doc.modelspace().add_polyline2d if legacy else doc.modelspace().add_lwpolyline
+    add([(1, 2), (4, 2), (4, 5)], close=True)
+    doc.paperspace().add_line((0, 0), (100, 100))
+    plot = dxf_to_hpgl(encode(doc))
+    assert read_hpgl(plot).strokes == [((1, 2), (4, 2), (4, 5), (1, 2))]
+    (poly,) = decode(hpgl_to_dxf(plot)).modelspace()
+    assert poly.dxftype() == "LWPOLYLINE" and poly.closed
+    assert len(poly) == 3
+
+
+def test_explicit_page_clips_segments_without_joining_across_gap():
+    doc = ezdxf.new(units=4)
+    doc.modelspace().add_lwpolyline([(-2, 1), (4, 1), (4, 2), (-2, 2)])
+    plot = dxf_to_hpgl(encode(doc), page_size_mm=(3, 3))
+    assert read_hpgl(plot).strokes == [((0, 1), (3, 1)), ((3, 2), (0, 2))]
+    (line,) = decode(hpgl_to_dxf(b"SP1;PU-40,40;PD200,40;", page_size_mm=(3, 3))).modelspace()
+    assert (line.dxf.start.x, line.dxf.end.x) == (0, 3)
+
+
+def test_unsupported_entity_identifies_layer_and_preserves_output(tmp_path):
+    from svg2hpgl.cli import main
+
+    doc = ezdxf.new(units=4)
+    doc.modelspace().add_line((0, 0), (1, 2))
+    doc.modelspace().add_text("Visible", dxfattribs={"layer": "Notes"})
+    data = encode(doc)
+    with pytest.raises(UnsupportedFeatureError, match="TEXT.*Notes"):
+        dxf_to_hpgl(data)
+    path, out = tmp_path / "test.dxf", tmp_path / "test.hgl"
+    path.write_bytes(data)
+    out.write_bytes(b"keep")
+    with pytest.raises(SystemExit):
+        main(["to-hpgl", str(path), "-o", str(out)])
+    assert out.read_bytes() == b"keep"
+
+
+def test_cli_both_directions_uppercase_and_unit_override(tmp_path):
+    from svg2hpgl.cli import main
+
+    source, hpgl, target = tmp_path / "in.DXF", tmp_path / "out.plt", tmp_path / "out.dxf"
+    source.write_bytes(MINIMAL)
+    main(["to-hpgl", str(source), "-o", str(hpgl), "--dxf-units", "cm"])
+    assert read_hpgl(hpgl.read_bytes()).strokes == [((-10, 0), (20, 10))]
+    main(["to-dxf", str(hpgl), "-o", str(target)])
+    assert decode(target.read_bytes()).units == 4
+    for cmd in ["to-svg", "to-dxf"]:
+        with pytest.raises(SystemExit):
+            main([cmd, str(source), "-o", str(target)])
+
+
+@pytest.mark.parametrize("start,end", [((0, 0, 1), (0, 1, 2)), ((0, 0, 0), (1, 1, 1))])
+def test_no_projection_of_3d_lines(start, end):
+    doc = ezdxf.new(units=4)
+    doc.modelspace().add_line(start, end)
+    with pytest.raises(UnsupportedFeatureError, match="3D"):
+        dxf_to_hpgl(encode(doc))
