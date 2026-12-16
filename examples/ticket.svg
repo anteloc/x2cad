@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="90mm" height="45mm" viewBox="0 0 90 45"
+     font-family="Roboto, sans-serif" fill="#122f4a">
+  <title>Alpine railway ticket</title>
+  <style>
+    .label { font-size: 3px; font-weight: bold }
+    .route { font-size: 8px; font-weight: 900 }
+  </style>
+  <rect x="3" y="3" width="84" height="39" rx="3" fill="#fff2d6" stroke="#122f4a" stroke-width=".5"/>
+  <path d="M66 3V42 M3 14H66 M3 29H66" stroke="#122f4a" stroke-width=".35" fill="none"/>
+  <path d="M8 11L12 5.5L16 11Z M14 11L17 7L20 11Z" fill="#e25136"/>
+  <text x="23" y="10" class="label">ALPINE EXPRESS</text>
+  <text x="62" y="10" text-anchor="end" font-size="3">Nº 0815</text>
+  <text x="8" y="24.5" class="route">LYON</text>
+  <path d="M29 21.5H37 M34 18.5L37 21.5L34 24.5" fill="none" stroke="#e25136" stroke-width=".85"/>
+  <text x="62" y="24.5" text-anchor="end" class="route">ÉVIAN</text>
+  <text x="8" y="36.5" class="label">DEPART <tspan fill="#be3925" font-size="4.3">07:25</tspan></text>
+  <text x="39" y="36.5" class="label">SEAT <tspan fill="#be3925" font-size="4.3">12A</tspan></text>
+  <g text-anchor="middle">
+    <text x="76.5" y="12" class="label">CAR</text>
+    <text x="76.5" y="26" font-size="13" font-weight="900" fill="#e25136">04</text>
+    <path d="M70 31V36 M71 31V36 M72.5 31V36 M75 31V36 M78 31V36 M81 31V36 M83 31V36"
+          fill="none" stroke="#122f4a" stroke-width=".55"/>
+    <path d="M74 31V36 M76.5 31V36 M79.5 31V36 M82 31V36" fill="none" stroke="#122f4a" stroke-width="1"/>
+  </g>
+</svg>

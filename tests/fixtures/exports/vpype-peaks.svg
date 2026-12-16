@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:cc="http://creativecommons.org/ns" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:ev="http://www.w3.org/2001/xml-events" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:xlink="http://www.w3.org/1999/xlink" baseProfile="tiny" height="21.0cm" version="1.2" viewBox="0 0 1122.5196850393702 793.7007874015749" width="29.7cm">
+  <metadata>
+    <rdf:RDF>
+      <cc:Work>
+        <dc:format>image/svg+xml</dc:format>
+        <dc:source>vpype</dc:source>
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <defs/>
+  <g fill="none" id="layer1" inkscape:groupmode="layer" inkscape:label="1" stroke="#000000" stroke-width="1.3228" style="display:inline">
+    <polygon points="94.4882,540.4724 340.1575,234.3307 495.1181,411.9685 638.7402,162.5197 937.3228,540.4724"/>
+    <polyline points="257.0079,340.1575 321.2598,317.4803 347.7165,362.8346 396.8504,332.5984 434.6457,343.937"/>
+    <polyline points="559.3701,302.3622 623.622,272.126 653.8583,325.0394 691.6535,287.2441 744.5669,298.5827"/>
+    <line x1="495.1181" x2="574.4882" y1="411.9685" y2="502.6772"/>
+    <polygon points="827.7165,249.4488 884.4094,192.7559 941.1024,249.4488 884.4094,306.1417"/>
+    <line x1="166.2992" x2="408.189" y1="578.2677" y2="578.2677"/>
+    <line x1="461.1024" x2="978.8976" y1="578.2677" y2="578.2677"/>
+    <line x1="287.2441" x2="585.8268" y1="616.063" y2="616.063"/>
+    <line x1="725.6693" x2="865.5118" y1="616.063" y2="616.063"/>
+    <line x1="472.4409" x2="729.4488" y1="653.8583" y2="653.8583"/>
+  </g>
+</svg>

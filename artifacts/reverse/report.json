@@ -1,0 +1,42 @@
+{
+  "before": "examples/line-art.hgl",
+  "after": "examples/roundtrip.svg",
+  "dpi": 300,
+  "frame_mm": {
+    "x": 0,
+    "y": 0,
+    "width": 60.0,
+    "height": 40.0
+  },
+  "pixel_size": [
+    709,
+    472
+  ],
+  "source_frames_mm": [
+    {
+      "x": 3.825,
+      "y": 4.825,
+      "width": 52.35,
+      "height": 31.35
+    },
+    {
+      "x": 0,
+      "y": 0,
+      "width": 60.0,
+      "height": 40.0
+    }
+  ],
+  "fit_translation_mm": [
+    0,
+    0
+  ],
+  "different_pixel_fraction": 0.0001852692978891253,
+  "pixel_difference_threshold": 16,
+  "renderers": {
+    "ezdxf": "1.4.5",
+    "PyMuPDF": "1.28.2",
+    "CairoSVG": "2.9.1",
+    "Pillow": "13.0.0"
+  },
+  "interpretation": "Antialiasing and stroke appearance may differ. The images share a physical scale and were not aligned to match ink."
+}

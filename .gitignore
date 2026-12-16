@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Other
+.vscode/
+prompts-local/
+.claude/
+artifacts/pytest/
+.DS_Store
+

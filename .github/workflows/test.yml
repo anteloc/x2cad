@@ -1,0 +1,51 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: '3.13'
+      - run: uv sync --locked --extra sculpt --extra cad
+      - run: uv run --no-sync pytest -m 'not preview'
+      - run: uv run --no-sync ruff check src tests tools
+      - run: uv run --no-sync ruff format --check src tests tools
+      - run: uv build
+      - name: Install and exercise the wheel in a clean environment
+        run: |
+          uv venv /tmp/svg2hpgl-wheel --python 3.13
+          uv pip install --python /tmp/svg2hpgl-wheel/bin/python dist/*.whl
+          cd /tmp
+          /tmp/svg2hpgl-wheel/bin/svg2hpgl to-hpgl "$GITHUB_WORKSPACE/examples/line-art.svg" -o plot.hgl
+          /tmp/svg2hpgl-wheel/bin/svg2hpgl to-svg plot.hgl -o plot.svg
+
+  preview:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: '3.13'
+      - run: sudo apt-get update
+      - run: sudo apt-get install -y libcairo2 hp2xx librsvg2-bin
+      - run: command -v hp2xx
+      - run: command -v rsvg-convert
+      - run: uv sync --locked --extra preview
+      - run: mkdir -p artifacts
+      - run: uv run --no-sync pytest -m preview --basetemp=artifacts/pytest
+      - run: uv run --no-sync svg2hpgl compare examples/line-art.svg examples/line-art.hgl --output-dir artifacts/forward
+      - run: uv run --no-sync svg2hpgl compare examples/line-art.hgl examples/roundtrip.svg --page-size-mm 60 40 --output-dir artifacts/reverse
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: drawing-comparisons
+          path: |
+            artifacts/**/*.png
+            artifacts/**/*.json
