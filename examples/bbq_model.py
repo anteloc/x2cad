@@ -1,9 +1,12 @@
-"""Flat-pack BBQ as a 3D model: end plates, trough panels, grids and side rails, in 3 mm steel.
+"""Flat-pack BBQ as a 3D model: two grids on rails between two end plates, in 3 mm steel.
 
-Shared by bbq-double.py and bbq-double-parts.py. Axes in millimeters: X across the 400 mm width,
-Y along the 700 mm length, Z up from the ground. `parts(levels=1)` is the single-grid original,
-`parts(levels=2)` the double-grid version. Only 700 x 400 x 3 are known from the product photos:
-every other dimension is nominal, scaled from the pictures.
+Shared by bbq-double.py, bbq-double-parts.py and bbq-double-use.py. Axes in millimeters: X across
+the 400 mm width, Y along the length, Z up from the ground. Only 700 x 400 x 3 are known from the
+product photos: every other dimension is nominal, scaled from the pictures.
+
+The grids rest on rails that hang between the end plates, and nothing passes through the plates.
+The long sides are open, so each grid slides out sideways like an oven rack, and the upper grid
+also lifts straight off. Six identical rails, three per level, carry the grids.
 """
 
 import math
@@ -23,37 +26,41 @@ from build123d import (
     mirror,
 )
 
-# Sheet and grid.
-W, L, T = 400, 700, 3  # Grid width and length (tabs included), and sheet thickness.
+# Sheet, levels and end plates.
+W, T = 400, 3  # Width of the plates and grids, and sheet thickness.
 CLEAR = 0.3  # Clearance of every slot around the sheet that passes through it.
-Z_LOW = 300  # Top of the lower grid, which is the top of the original single-grid plate.
-GAP = 120  # Clear gap between the grids in the double-grid version.
+Z_LOW = 300  # Top of the lower grid, which is the height of the original single grid.
+GAP = 120  # Distance between the tops of the two grids.
 Z_UP = Z_LOW + GAP  # Top of the upper grid.
-PLATE_TOP = {1: Z_LOW, 2: Z_UP + 30}  # Plate height, by number of grid levels.
-
-# End plates stand at both ends, with their outer faces at Y = ±PLATE_Y.
-PLATE_Y = 310
+PLATE_H = Z_UP + 30
+PLATE_Y = 310  # The end plates stand with their outer faces at Y = ±PLATE_Y.
 CHAMFER = 35  # Bottom corners.
-BRIDGE = 30  # Plate material left between the V slots at the apex, and so the trough floor gap.
+CARRY = (430, 120, 18)  # Height, length and width of the slot that carries the BBQ.
+
+# Trough: two flat panels leaning in a V and passing through V slots in the plates.
+BRIDGE = 30  # Plate material left between the V slots at the middle, and so the floor gap.
 V_FLOOR = 135  # Height of the trough's top surface at the floor gap.
-V_RIM = Z_LOW - T  # Height of the trough's top surface at the long edges, under the lower grid.
+V_RIM = Z_LOW - T - 7  # At the long edges: 7 mm under the lower grid, which slides over it.
 PANEL_Y = 320  # Panels run through the plates and stick out 10 mm.
 TRIANGLE = {"inset": 15, "z0": 140, "below_v": 45}  # Windows beside the V, under its arms.
 LOWER_SLOTS = [(90, 180), (62, 140), (34, 100)]  # (height, length) of the three air slots.
-UPPER_SLOTS = [(265, 160), (240, 160)]  # (height, length) of the two slots inside the V.
+UPPER_SLOTS = [(240, 160), (214, 140)]  # (height, length) of the two slots inside the V.
 SLOT_H = 14
 
-# Grid.
-GRID_Y = 306  # The slotted body reaches 306 mm from the middle, 1 mm short of the plates.
-TAB_W = 160  # Width of the end tabs that pass through the plates.
-TAB_Y = 350  # The tabs reach 350 mm from the middle, 40 mm outside the plates.
+# Rails: flat bars on edge, with a tab at each end through a slot in the plates.
+RAIL_XS = (-160, 0, 160)  # Three per level, so a grid is held while it is pulled out.
+RAIL_H = 26
+RAIL_BODY = PLATE_Y - T - 1  # The bars end 1 mm short of the plates' inner faces.
+RAIL_TAB = (14, 316)  # Tab height, and how far from the middle the tabs reach.
+
+# Grids: slotted plates with a handle tab on each long side.
+GRID_Y = PLATE_Y - T - 2  # The body ends 2 mm short of the plates, so the grid slides freely.
+TAB_W = 160  # Width of the handle tabs.
+TAB_X = W / 2 + 40  # The tabs reach 40 mm past the long edges.
+HANDLE = (80, 18, W / 2 + 20)  # Handle slot: length along Y, width, and its X from the middle.
 ROWS, PITCH = 27, 20  # Rows of slots along Y, and the distance between rows.
 SLOT_LENGTH, SLOT_WIDTH, SLOT_X = 110, 10, 135  # Three slots per row, at X = -135, 0 and 135.
-HANDLE = (80, 18, 330)  # Handle slot: length along X, width, and its Y from the middle.
-
-# Side rails carry the upper grid's long edges.
-RAIL_X, RAIL_H = 180, 40
-RAIL_TAB = (20, 316)  # Tab height, and how far from the middle the tabs reach.
+PULL = 160  # How far a grid can be pulled out sideways before it tips.
 
 K = (V_RIM - V_FLOOR) / (W / 2 - BRIDGE / 2)  # Slope of the trough's top surface.
 PANEL_W = math.hypot(W / 2 - BRIDGE / 2, V_RIM - V_FLOOR)  # Width of a panel along its slope.
@@ -62,6 +69,11 @@ PANEL_W = math.hypot(W / 2 - BRIDGE / 2, V_RIM - V_FLOOR)  # Width of a panel al
 def v_top(x):
     """Height of the trough's top surface at X = x, on the +X side."""
     return V_FLOOR + K * (x - BRIDGE / 2)
+
+
+def rail_z(top):
+    """Height of the middle of a rail whose top is at `top`."""
+    return top - RAIL_H / 2
 
 
 def _band(x0, x1, grow=0.0, side=1):
@@ -86,17 +98,16 @@ def _hole(x, z, width, height):
         Rectangle(width, height, mode=Mode.SUBTRACT)
 
 
-def end_plate(levels=2):
-    """The end plate at Y = +PLATE_Y: V slots for the panels, windows, air slots and tab slots."""
-    height = PLATE_TOP[levels]
+def end_plate():
+    """The end plate at Y = +PLATE_Y: V slots, windows, air slots, rail slots and a carry slot."""
     half = W / 2
     with BuildSketch(Plane.XZ) as sketch:  # Local x is X and local y is Z.
         Polygon(
             (-half + CHAMFER, 0),
             (half - CHAMFER, 0),
             (half, CHAMFER),
-            (half, height),
-            (-half, height),
+            (half, PLATE_H),
+            (-half, PLATE_H),
             (-half, CHAMFER),
             align=None,
         )
@@ -113,16 +124,15 @@ def end_plate(levels=2):
             )
         for z, length in LOWER_SLOTS + UPPER_SLOTS:
             _slot(0, z, length)
-        for top in (Z_LOW, Z_UP)[:levels]:
-            _hole(0, top - T / 2, TAB_W + 2 * CLEAR, T + 2 * CLEAR)
-        if levels == 2:
-            for x in (-RAIL_X, RAIL_X):
-                _hole(x, Z_UP - T - RAIL_H / 2, T + 2 * CLEAR, RAIL_TAB[0] + 2 * CLEAR)
+        _slot(0, CARRY[0], CARRY[1], CARRY[2])
+        for top in (Z_LOW - T, Z_UP - T):
+            for x in RAIL_XS:
+                _hole(x, rail_z(top), T + 2 * CLEAR, RAIL_TAB[0] + 2 * CLEAR)
     return Pos(0, PLATE_Y, 0) * extrude(sketch.sketch, amount=T)  # Y from PLATE_Y - T to PLATE_Y.
 
 
 def trough_panel():
-    """The panel on the +X side: its top surface rises from the apex to the long edge."""
+    """The panel on the +X side: its top surface rises from the floor gap to the long edge."""
     with BuildSketch(Plane.XZ.offset(-PANEL_Y)) as sketch:  # The plane at Y = +PANEL_Y.
         Polygon(*_band(BRIDGE / 2, W / 2), align=None)
     return extrude(sketch.sketch, amount=2 * PANEL_Y)  # Towards -Y.
@@ -133,60 +143,60 @@ def trough_panel_flat():
     return Box(2 * PANEL_Y, PANEL_W, T)
 
 
-def grid():
-    """The lower grid: a slotted plate with a tab and a handle slot at each end."""
+def grid(top=Z_LOW):
+    """A grid with its top at `top`: a slotted plate with a handle tab on each long side."""
     with BuildSketch() as sketch:
         Rectangle(W, 2 * GRID_Y)
         for side in (1, -1):
-            with Locations((0, side * (GRID_Y - 2 + TAB_Y) / 2)):
-                Rectangle(TAB_W, TAB_Y - GRID_Y + 2)  # Overlaps the body by 2 mm.
-            with Locations((0, side * HANDLE[2])):
-                SlotOverall(HANDLE[0], HANDLE[1], mode=Mode.SUBTRACT)
+            with Locations((side * (W / 2 - 2 + TAB_X) / 2, 0)):
+                Rectangle(TAB_X - W / 2 + 2, TAB_W)  # Overlaps the body by 2 mm.
+            with Locations((side * HANDLE[2], 0)):
+                SlotOverall(HANDLE[0], HANDLE[1], rotation=90, mode=Mode.SUBTRACT)
         rows = [(i - (ROWS - 1) / 2) * PITCH for i in range(ROWS)]
         with Locations(*[(x, y) for y in rows for x in (-SLOT_X, 0, SLOT_X)]):
             SlotOverall(SLOT_LENGTH, SLOT_WIDTH, mode=Mode.SUBTRACT)
-    return Pos(0, 0, Z_LOW - T) * extrude(sketch.sketch, amount=T)
+    return Pos(0, 0, top - T) * extrude(sketch.sketch, amount=T)
 
 
-def side_rail():
-    """The rail on the +X side, under the upper grid, with a tab at each end."""
+def rail(x=0, top=Z_UP - T):
+    """A rail at X = x whose top is at `top`, with a tab at each end."""
     with BuildSketch(Plane.YZ) as sketch:  # Local x is Y and local y is Z.
-        z = Z_UP - T - RAIL_H / 2
-        with Locations((0, z)):
-            Rectangle(2 * GRID_Y, RAIL_H)
+        with Locations((0, rail_z(top))):
+            Rectangle(2 * RAIL_BODY, RAIL_H)
         for side in (1, -1):
-            with Locations((side * (GRID_Y + RAIL_TAB[1] - 6) / 2, z)):
-                Rectangle(RAIL_TAB[1] - GRID_Y + 6, RAIL_TAB[0])
-    return Pos(RAIL_X - T / 2, 0, 0) * extrude(sketch.sketch, amount=T)
+            with Locations((side * (RAIL_BODY + RAIL_TAB[1] - 6) / 2, rail_z(top))):
+                Rectangle(RAIL_TAB[1] - RAIL_BODY + 6, RAIL_TAB[0])
+    return Pos(x - T / 2, 0, 0) * extrude(sketch.sketch, amount=T)
 
 
-def parts(levels=2) -> dict[str, list]:
+def parts() -> dict[str, list]:
     """Every part of the assembly, in parts list order, as a list of identical solids."""
-    plate, panel, lower = end_plate(levels), trough_panel(), grid()
-    result = {
+    plate, panel = end_plate(), trough_panel()
+    return {
         "end plate": [plate, mirror(plate, about=Plane.XZ)],
         "trough panel": [panel, mirror(panel, about=Plane.YZ)],
-        "grid": [lower],
+        "grid": [grid(Z_LOW), grid(Z_UP)],
+        "rail": [rail(x, top) for top in (Z_LOW - T, Z_UP - T) for x in RAIL_XS],
     }
-    if levels == 2:
-        result["grid"].append(Pos(0, 0, GAP) * lower)
-        rail = side_rail()
-        result["side rail"] = [rail, mirror(rail, about=Plane.YZ)]
-    return result
+
+
+def assembly(lower_out=0.0, upper_lift=0.0) -> Compound:
+    """The assembly, with the lower grid pulled out `lower_out` mm to +X and the upper grid
+    lifted `upper_lift` mm."""
+    built = parts()
+    lower, upper = built["grid"]
+    built["grid"] = [Pos(lower_out, 0, 0) * lower, Pos(0, 0, upper_lift) * upper]
+    return Compound([shape for group in built.values() for shape in group])
 
 
 def exploded() -> dict[str, list]:
-    """The double-grid assembly pulled apart for an isometric view: plates out along Y,
-    and the lower grid, rails and upper grid lifted in turn."""
-    built = parts(2)
+    """The assembly pulled apart for an isometric view: plates out along Y, the lower grid
+    slid out to +X and the upper grid lifted off."""
+    built = parts()
     lower, upper = built["grid"]
     return {
         "end plate": [Pos(0, 170 * side, 0) * p for side, p in zip((1, -1), built["end plate"])],
         "trough panel": built["trough panel"],
-        "grid": [Pos(0, 0, 150) * lower, Pos(0, 0, 380) * upper],
-        "side rail": [Pos(0, 0, 260) * rail for rail in built["side rail"]],
+        "grid": [Pos(450, 0, 0) * lower, Pos(0, 0, 260) * upper],
+        "rail": built["rail"],
     }
-
-
-def assembly(levels=2) -> Compound:
-    return Compound([shape for group in parts(levels).values() for shape in group])
