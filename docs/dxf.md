@@ -108,6 +108,39 @@ mapping, transformations, filled regions and invalid inputs. The
 path through the ezdxf drawing frontend. Conversion and preview share DXF
 loading, visibility, styling and block expansion. PyMuPDF draws both previews.
 
+### Check every HPGL example
+
+The [round-trip tests](../tests/test_dxf_roundtrip.py) find `.hgl` files
+recursively under `examples/`. To keep the images and converted files from a
+run, give pytest a fresh output directory. Pytest clears its base directory
+at startup.
+
+```sh
+results=$(mktemp -d)
+uv run --extra preview pytest -q tests/test_dxf_roundtrip.py --basetemp="$results"
+echo "$results"
+```
+
+Each case saves the DXF, the returned HPGL, three 254 DPI renders, two
+difference images and a JSON report. Both comparisons use the original
+plot's origin and scale. The lake scene needs a 100 × 60 mm page for rotation.
+The other cases use the original ink bounds with a 2 mm margin.
+
+- Line strokes must keep their order, vertex counts, pen numbers and RGB
+  colors. Each coordinate can move by half a plotter unit (0.0125 mm).
+  The arrow in `labels.hgl` uses a 0.85 mm pen, which rounds to 0.80 mm in DXF.
+- Ink bounds must agree within 0.02 mm on each edge. The raster checks
+  include dots, fills and lettering. At each pixel the test takes the
+  largest absolute RGB channel change. It must stay below 128 out of 255.
+  The sum of those changes must stay below 2% of the original ink, measured
+  by the same method against white.
+- `fraction_over_16` reports the fraction of all pixels with a channel
+  change above 16. This helps locate cases worth inspecting. These limits
+  apply to the software previews. Physical plotter accuracy needs separate
+  testing.
+
+### Reopen an external CAD drawing
+
 OpenSCAD 2021.01 produced the [plate fixture](../examples/plate.dxf) from
 [its source](../examples/plate.scad). Reopening the round trip in OpenSCAD
 preserved all 14 contours and the original bounds from (−50, −30) to (50, 30)

@@ -374,7 +374,8 @@ def test_openscad_drawing_world_extents_and_round_trip(fixtures):
 @pytest.mark.filterwarnings("ignore:Rounded DXF lineweights")
 def test_every_hpgl_example_survives_dxf_audit_and_reimport(fixtures):
     root = fixtures.parents[1]
-    for path in [root / "Tiger.hgl", *sorted((root / "examples").glob("*.hgl"))]:
+    examples = (root / "examples").rglob("*.hgl", case_sensitive=False)
+    for path in [root / "Tiger.hgl", *sorted(examples)]:
         page = (100, 60) if path.stem == "alpine-lake" else None
         data = hpgl_to_dxf(path.read_bytes(), page_size_mm=page)
         doc = decode(data)
