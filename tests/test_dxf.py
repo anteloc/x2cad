@@ -340,3 +340,73 @@ def test_pattern_fill_rejected():
     hatch.paths.add_polyline_path([(0, 0), (4, 0), (4, 2)], is_closed=True)
     with pytest.raises(UnsupportedFeatureError, match="HATCH.*pattern"):
         dxf_to_hpgl(encode(doc))
+
+
+@pytest.mark.parametrize(
+    "old,new", [(b"Profile", b"bad<:>"), (b"11\n2\n21\n1\n", b""), (b"10\n-1", b"10\nNaN")]
+)
+def test_bad_layer_or_incomplete_line_gives_conversion_error(old, new):
+    with pytest.raises(ConversionError):
+        dxf_to_hpgl(MINIMAL.replace(old, new), dxf_units="mm")
+
+
+def test_viewport_frames_offset_ink_without_changing_cad_origin():
+    doc = decode(hpgl_to_dxf(b"SP1;PU4000,4000;PD4400,4800;"))
+    view = doc.viewports.get("*Active")[0]
+    assert tuple(view.dxf.center)[:2] == pytest.approx((105, 110))
+    assert view.dxf.height > 20
+    assert doc.header["$EXTMIN"][0] == pytest.approx(99.825)
+    assert doc.header["$EXTMAX"][1] == pytest.approx(120.175)
+
+
+def test_openscad_drawing_world_extents_and_round_trip(fixtures):
+    original = (fixtures.parents[1] / "examples/plate.dxf").read_bytes()
+    with pytest.raises(ConversionError, match="--dxf-units"):
+        dxf_to_hpgl(original)
+    plot = dxf_to_hpgl(original, dxf_units="mm")
+    strokes = read_hpgl(plot).strokes
+    assert len(strokes) == 680
+    xs, ys = zip(*(point for stroke in strokes for point in stroke))
+    assert (min(xs), min(ys), max(xs), max(ys)) == (-50, -30, 50, 30)
+    assert read_hpgl(dxf_to_hpgl(hpgl_to_dxf(plot))).strokes == strokes
+
+
+@pytest.mark.filterwarnings("ignore:Rounded DXF lineweights")
+def test_every_hpgl_example_survives_dxf_audit_and_reimport(fixtures):
+    root = fixtures.parents[1]
+    for path in [root / "Tiger.hgl", *sorted((root / "examples").glob("*.hgl"))]:
+        page = (100, 60) if path.stem == "alpine-lake" else None
+        data = hpgl_to_dxf(path.read_bytes(), page_size_mm=page)
+        doc = decode(data)
+        assert len(doc.modelspace()), path.name
+        assert dxf_to_hpgl(data).endswith(b"SP0;\n"), path.name
+
+
+@pytest.mark.parametrize("release", ["R12", "R2000", "R2004", "R2007", "R2010", "R2013", "R2018"])
+def test_ascii_dxf_versions_and_legacy_codepages(release):
+    doc = ezdxf.new(release, units=4)
+    doc.layers.add("Pièce", color=1)
+    doc.modelspace().add_line((1, 2), (4, 5), dxfattribs={"layer": "Pièce"})
+    data = encode(doc)
+    plot = dxf_to_hpgl(data, dxf_units="mm" if release == "R12" else None)
+    (line,) = read_hpgl(plot).items
+    assert line.points == ((1, 2), (4, 5)) and line.pen.rgb == (255, 0, 0)
+
+
+def test_closed_curve_in_block_uses_final_size_and_explicit_negative_page_clip():
+    doc = ezdxf.new(units=4)
+    b = doc.blocks.new("B")
+    b.add_circle((0, 0), 1)
+    doc.modelspace().add_blockref("B", (0, 0), dxfattribs={"xscale": 5, "yscale": 5})
+    clipped = read_hpgl(dxf_to_hpgl(encode(doc), page_size_mm=(10, 10)))
+    (arc,) = clipped.strokes
+    assert arc[0] == (5, 0) and arc[-1] == (0, 5)
+    assert all(0 <= x <= 5 and 0 <= y <= 5 for x, y in arc)
+
+
+def test_reserved_colors_exhausted_dxf_diagnostic():
+    doc = ezdxf.new(units=4)
+    for i in range(256):
+        doc.modelspace().add_line((i, 1), (i, 2)).rgb = (0, 1, i)
+    with pytest.raises(UnsupportedFeatureError, match="255 plotter pens"):
+        dxf_to_hpgl(encode(doc))

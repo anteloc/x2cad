@@ -98,7 +98,13 @@ class Block:
         }:
             raise ImportError('Optional dependency intentionally unavailable')
 sys.meta_path.insert(0, Block())
-from svg2hpgl import svg_to_hpgl, render_svg, PreviewError, drafting, sections
+from svg2hpgl import svg_to_hpgl, render_svg, PreviewError, drafting, sections, dxf_to_hpgl, ConversionError
+try:
+    dxf_to_hpgl(b"")
+except ConversionError as exc:
+    assert "svg2hpgl[dxf]" in str(exc)
+else:
+    raise AssertionError('Missing DXF dependencies were not reported')
 try:
     import svg2hpgl.cad
 except ImportError as exc:

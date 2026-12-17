@@ -14,7 +14,7 @@ from xml.etree import ElementTree as ET
 from .coordinates import CONFIGURATION, Coordinates, extend_rays
 from .curves import chord_count, three_point_kind
 from .errors import ConversionError, PreviewError
-from .geometry import MITER_LIMIT, UNITS_PER_MM, Drawing, Fill, Frame, Pen, Trace
+from .geometry import MITER_LIMIT, UNITS_PER_MM, Drawing, Fill, Frame, Pen, Trace, check_point
 from .hpgl import commands
 from .io import atomic_write
 from .labels import LABEL_COMMANDS, Labels
@@ -391,18 +391,22 @@ def _dxf_player(data: bytes, dxf_units: str | None):
         from ezdxf.addons.drawing import Frontend, recorder
     except ImportError as exc:
         raise PreviewError("Install preview dependencies: pip install 'svg2hpgl[preview]'") from exc
-    from .dxf import load_dxf, plot_context, visible_entities
+    from .dxf import dxf_errors, load_dxf, plot_context, visible_entities
 
     doc, scale = load_dxf(data, dxf_units)
-    ctx = plot_context(doc)
-    backend = recorder.Recorder()
-    frontend = Frontend(ctx, backend)
-    for entity, props in visible_entities(doc.modelspace().entities_in_redraw_order(), ctx):
-        frontend.draw_entity(entity, props)
-    backend.finalize()
+    with dxf_errors():
+        ctx = plot_context(doc)
+        backend = recorder.Recorder()
+        frontend = Frontend(ctx, backend)
+        for entity, props in visible_entities(doc.modelspace().entities_in_redraw_order(), ctx):
+            frontend.draw_entity(entity, props)
+        backend.finalize()
 
     def mm(vertices):
-        return tuple((v.x * scale, v.y * scale) for v in vertices)
+        points = tuple((v.x * scale, v.y * scale) for v in vertices)
+        for point in points:
+            check_point(point)
+        return points
 
     def flatten(path):
         return mm(path.flattening(0.005 / scale))

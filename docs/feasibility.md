@@ -1,4 +1,4 @@
-# SVG ↔ HP-GL/2 feasibility findings
+# SVG and DXF exchange with HP-GL/2
 
 ## Verdict
 
@@ -15,11 +15,14 @@ references were the repository's [SVG skill](../.agents/skills/svg/SKILL.md) and
 [HP-GL/2 skill](../.agents/skills/hpgl2/SKILL.md), including their coordinate,
 path, basic-shape, document structure, styling, initialization, pen movement,
 scaling, windowing, painting, polygon and text references.
+The [DXF skill](../.agents/skills/dxf/SKILL.md) guided the additional
+[model-space exchange](dxf.md), including units, object coordinates and layers.
 
 ## Supported profile
 
 | Area | Implemented | Explicitly deferred |
 | --- | --- | --- |
+| DXF | ASCII model-space geometry, curves, simple blocks, pen layers, solid fills and previews | Binary files, paper-space layouts, annotations, patterned hatches, 3D geometry and direct SVG exchange |
 | SVG geometry | `line`, `polyline`, `polygon`, `rect`, rounded corners, `circle`, `ellipse`, `path` with `M/L/H/V/Z/A/C/S/Q/T` and relative forms | Exact curve primitives in the output |
 | Coordinates | Absolute lengths, physical dimensions, [sizing from a root `viewBox`](../README.md#convert), aspect-ratio meet/none, affine/group transforms | Percentage lengths, nested viewports, slice/clipping |
 | Painting | Opaque solid strokes, compound fills and holes, presentation attributes, embedded and inline CSS, inheritance, visibility and `currentColor` | Gradients, partial transparency, dashes, markers, masks, filters, CSS at-rules |
@@ -42,10 +45,17 @@ keeping the scaling points, orientation and pen state. Pen 0 is transparent.
 
 ## Measured results
 
-On Apple Silicon macOS with CPython 3.13.9, all 243 core tests and 77 preview
+On Apple Silicon macOS with CPython 3.13.9, all 485 non-preview tests and 92 preview
 tests passed, including independent renders with GNU hp2xx 3.4.4 and librsvg 2.62.0. The built
-wheel also worked outside the checkout in two clean environments, one with
-the preview extra and one with only the core dependencies.
+wheel also worked outside the checkout in three clean environments with core
+dependencies, the DXF extra and the preview extra respectively.
+
+All 19 HPGL drawings exported to DXF and reopened without audit errors or
+repairs. The [OpenSCAD check](dxf.md#validation) verified contour count
+and dimensions independently. At 203 DPI, 0.196% of pixels in the
+[plate comparison](../artifacts/dxf/plate.png) differed by more than 16
+grayscale levels. At 72 DPI, no pixels exceeded that threshold in the
+[bracket comparison](../artifacts/dxf/bracket.png).
 
 The [1,000-point test](../tests/test_properties.py) sampled coordinates at
 0.001 mm intervals. The largest observed error on either axis was **0.012 mm**.

@@ -101,3 +101,10 @@ def test_hpgl_to_dxf_preview_matches_on_explicit_page(tmp_path):
     b.write_bytes(hpgl_to_dxf(a.read_bytes()))
     report = compare_files(a, b, output_dir=tmp_path, dpi=254, page_size_mm=(20, 10))
     assert report["different_pixel_fraction"] < 0.01
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+def test_preview_rejects_nonfinite_coordinates(value):
+    data = f"0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n{value}\n20\n2\n11\n4\n21\n3\n0\nENDSEC\n0\nEOF\n".encode()
+    with pytest.raises(ConversionError):
+        render_dxf(data, dxf_units="mm")

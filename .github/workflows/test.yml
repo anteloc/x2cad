@@ -13,7 +13,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: '3.13'
-      - run: uv sync --locked --extra sculpt --extra cad
+      - run: uv sync --locked --extra sculpt --extra cad --extra dxf
       - run: uv run --no-sync pytest -m 'not preview'
       - run: uv run --no-sync ruff check src tests tools
       - run: uv run --no-sync ruff format --check src tests tools
@@ -25,6 +25,14 @@ jobs:
           cd /tmp
           /tmp/svg2hpgl-wheel/bin/svg2hpgl to-hpgl "$GITHUB_WORKSPACE/examples/line-art.svg" -o plot.hgl
           /tmp/svg2hpgl-wheel/bin/svg2hpgl to-svg plot.hgl -o plot.svg
+      - name: Check standalone DXF conversion without previews
+        run: |
+          uv venv /tmp/svg2hpgl-dxf --python 3.13
+          wheel=$(echo dist/*.whl)
+          uv pip install --python /tmp/svg2hpgl-dxf/bin/python "$wheel[dxf]"
+          cd /tmp
+          /tmp/svg2hpgl-dxf/bin/svg2hpgl to-hpgl "$GITHUB_WORKSPACE/examples/plate.dxf" --dxf-units mm -o plate.hgl
+          /tmp/svg2hpgl-dxf/bin/svg2hpgl to-dxf plate.hgl -o plate.dxf
 
   preview:
     runs-on: ubuntu-24.04

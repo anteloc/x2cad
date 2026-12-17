@@ -3,6 +3,7 @@
 import math
 import re
 import warnings
+from contextlib import contextmanager
 from io import StringIO
 from itertools import pairwise
 
@@ -29,6 +30,25 @@ _UNIT_MM = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4, "ft": 304.8}
 _DECLARED = {1: "in", 2: "ft", 4: "mm", 5: "cm", 6: "m"}
 
 
+@contextmanager
+def dxf_errors():
+    """Translate library failures from parsing, resolving properties and drawing entities."""
+    try:
+        yield
+    except ConversionError:
+        raise
+    except (
+        ezdxf.DXFError,
+        ValueError,
+        LookupError,
+        StopIteration,
+        ArithmeticError,
+        RecursionError,
+    ) as exc:
+        raise ConversionError(f"Invalid DXF: {exc}") from exc
+
+
+@dxf_errors()
 def load_dxf(data: bytes, dxf_units: str | None = None) -> tuple[ezdxf.document.Drawing, float]:
     """Return model data and mm per unit, inspecting the actual file before ezdxf adds defaults."""
     if data.startswith(b"AutoCAD Binary DXF"):
@@ -36,16 +56,11 @@ def load_dxf(data: bytes, dxf_units: str | None = None) -> tuple[ezdxf.document.
     data = data.removeprefix(b"\xef\xbb\xbf")
     if not data.rstrip().endswith(b"\nEOF"):
         raise ConversionError("Invalid DXF, expected a final EOF record")
-    try:
-        # A headerless file acquires $INSUNITS=6 when loaded into a new document.
-        info = dxf_stream_info(StringIO(data.decode("latin1")))
-        if not "AC1009" <= info.version <= "AC1032":
-            raise UnsupportedFeatureError(f"Unsupported DXF version {info.version}")
-        doc = ezdxf.read(StringIO(data.decode(info.encoding)))
-    except ConversionError:
-        raise
-    except (ezdxf.DXFError, ValueError, IndexError, KeyError, StopIteration, OverflowError) as exc:
-        raise ConversionError(f"Invalid DXF: {exc}") from exc
+    # A headerless file acquires $INSUNITS=6 when loaded into a new document.
+    info = dxf_stream_info(StringIO(data.decode("latin1")))
+    if not "AC1009" <= info.version <= "AC1032":
+        raise UnsupportedFeatureError(f"Unsupported DXF version {info.version}")
+    doc = ezdxf.read(StringIO(data.decode(info.encoding)))
     name = dxf_units if dxf_units is not None else _DECLARED.get(info.insert_units)
     if name in _UNIT_MM:
         return doc, _UNIT_MM[name]
@@ -77,6 +92,8 @@ def _validate_geometry(entity):
     kind = entity.dxftype()
     _validate_plane(entity)
     if kind == "LINE":
+        if not entity.dxf.hasattr("start") or not entity.dxf.hasattr("end"):
+            raise ConversionError("Incomplete DXF LINE coordinates")
         if entity.dxf.start.z != entity.dxf.end.z:
             unsupported(entity, "3D line")
     elif kind in {"LWPOLYLINE", "POLYLINE"}:
@@ -105,7 +122,13 @@ def _validate_geometry(entity):
         unsupported(entity, "expected 2D model-space geometry")
 
 
-def _vertices(entity, tolerance):
+def _arc_tolerance(radius, scale):
+    if not math.isfinite(radius) or not 0 < radius * scale <= MAX_COORDINATE / UNITS_PER_MM:
+        raise ConversionError("Invalid or excessive DXF arc radius")
+    return min(TOLERANCE_MM / scale, radius / 8)
+
+
+def _vertices(entity, scale):
     kind = entity.dxftype()
     if kind == "LINE":
         return [entity.dxf.start, entity.dxf.end]
@@ -118,7 +141,7 @@ def _vertices(entity, tolerance):
             path = points[:1]
             for segment, (a, b) in zip(entity.virtual_entities(), pairwise(points), strict=True):
                 if segment.dxftype() == "ARC":
-                    arc = _vertices(segment, tolerance)
+                    arc = _vertices(segment, scale)
                     if a.distance(arc[0]) > a.distance(arc[-1]):
                         arc.reverse()
                     path.extend(arc[1:-1])
@@ -126,14 +149,9 @@ def _vertices(entity, tolerance):
             return path
         return points
     if kind in {"ARC", "CIRCLE", "ELLIPSE", "SPLINE"}:
+        tolerance = TOLERANCE_MM / scale
         if kind in {"CIRCLE", "ARC"}:
-            radius = entity.dxf.radius
-            if (
-                not math.isfinite(radius)
-                or not 0 < radius * TOLERANCE_MM / tolerance <= MAX_COORDINATE / UNITS_PER_MM
-            ):
-                raise ConversionError(f"Invalid or excessive DXF {kind} radius")
-            tolerance = min(tolerance, radius / 8)
+            tolerance = _arc_tolerance(entity.dxf.radius, scale)
         vertices = list(entity.flattening(tolerance))
         if len(vertices) > 2 and vertices[0].isclose(vertices[-1], rel_tol=0, abs_tol=1e-10):
             vertices[-1] = vertices[0]
@@ -160,21 +178,20 @@ def _strokes(points, pen, page):
         yield Trace(tuple(active), pen)
 
 
-def _hatch_boundary(entity, path, tolerance):
+def _hatch_boundary(entity, path, scale):
     if isinstance(path, PolylinePath):
         poly = LWPolyline.new()
         poly.set_points(path.vertices, format="xyb")
         poly.closed = True
-        points = _vertices(poly, tolerance)
+        points = _vertices(poly, scale)
     else:
         points = []
         for edge in path.edges:
             if isinstance(edge, LineEdge):
                 part = [edge.start_point, edge.end_point]
             elif isinstance(edge, ArcEdge):
-                if edge.radius <= 0 or not math.isfinite(edge.radius):
-                    raise ConversionError("Invalid DXF hatch radius")
-                part = list(edge.construction_tool().flattening(min(tolerance, edge.radius / 8)))
+                tolerance = _arc_tolerance(edge.radius, scale)
+                part = list(edge.construction_tool().flattening(tolerance))
                 if not edge.ccw:
                     part.reverse()
             else:
@@ -190,7 +207,7 @@ def _hatch_boundary(entity, path, tolerance):
 def _area(entity, pen, scale, page):
     if entity.dxftype() == "HATCH":
         paths = entity.paths.rendering_paths(entity.dxf.hatch_style)
-        rings = [_hatch_boundary(entity, path, TOLERANCE_MM / scale) for path in paths]
+        rings = [_hatch_boundary(entity, path, scale) for path in paths]
     else:
         rings = [entity.wcs_vertices()]
     contours = tuple(tuple((p.x * scale, p.y * scale) for p in ring) for ring in rings)
@@ -202,8 +219,7 @@ def _area(entity, pen, scale, page):
 
 def plot_context(doc):
     # Minimal R12 files can name undeclared layers. Their default ACI 7 is black on paper.
-    for entity in list(doc.entitydb.values()):
-        layer = getattr(entity.dxf, "layer", "0")
+    for layer in {getattr(entity.dxf, "layer", "0") for entity in doc.entitydb.values()}:
         if layer not in doc.layers:
             doc.layers.add(layer)
     ctx = RenderContext(doc, ctb=acadctb.new_ctb(), export_mode=True)
@@ -246,6 +262,7 @@ def visible_entities(entities, ctx):
         yield entity, props
 
 
+@dxf_errors()
 def read_dxf(data: bytes, dxf_units: str | None = None, page: Frame | None = None) -> Drawing:
     doc, scale = load_dxf(data, dxf_units)
     items = []
@@ -256,17 +273,12 @@ def read_dxf(data: bytes, dxf_units: str | None = None, page: Frame | None = Non
         index = int(match[1]) if match and 1 <= int(match[1]) <= 255 else None
         rgb = tuple(bytes.fromhex(props.color[1:7]))
         pen = Pen(rgb, props.lineweight, index)
-        try:
-            if entity.dxftype() in {"HATCH", "SOLID", "TRACE"}:
-                area = _area(entity, pen, scale, page)
-                if area:
-                    items.append(area)
-                continue
-            points = [(p.x * scale, p.y * scale) for p in _vertices(entity, TOLERANCE_MM / scale)]
-        except ConversionError:
-            raise
-        except (ezdxf.DXFError, ValueError, IndexError, ArithmeticError, RecursionError) as exc:
-            raise ConversionError(f"Invalid DXF {entity.dxftype()}: {exc}") from exc
+        if entity.dxftype() in {"HATCH", "SOLID", "TRACE"}:
+            area = _area(entity, pen, scale, page)
+            if area:
+                items.append(area)
+            continue
+        points = [(p.x * scale, p.y * scale) for p in _vertices(entity, scale)]
         if len(points) < 2:
             raise ConversionError("Invalid DXF path with fewer than two vertices")
         for point in points:
@@ -275,9 +287,18 @@ def read_dxf(data: bytes, dxf_units: str | None = None, page: Frame | None = Non
     return Drawing(items, page).require_ink()
 
 
+@dxf_errors()
 def write_dxf(drawing: Drawing) -> bytes:
     doc = ezdxf.new("R2010", units=units.MM)
     model = doc.modelspace()
+    ink = drawing.ink_frame()
+    doc.header["$EXTMIN"] = model.dxf.extmin = (ink.x, ink.y, 0)
+    doc.header["$EXTMAX"] = model.dxf.extmax = (ink.x + ink.width, ink.y + ink.height, 0)
+    frame = drawing.page or ink
+    doc.set_modelspace_vport(
+        height=1.1 * max(frame.width, frame.height),
+        center=(frame.x + frame.width / 2, frame.y + frame.height / 2),
+    )
     rounded = {}
     for item in drawing.items:
         pen = item.pen

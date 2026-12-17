@@ -1,0 +1,126 @@
+# DXF ↔ HP-GL/2
+
+Use the `dxf` extra for 2D conversion and the `preview` extra for conversion
+with PNG previews. From a checkout, use `uv run --extra dxf` as shown below
+or install with `pip install '.[dxf]'`. The base package can still convert
+SVG and HPGL without either extra. DXF exchanges go through HPGL.
+
+## Plot a DXF drawing
+
+The [mounting plate](../examples/plate.dxf) is a 100 × 60 mm OpenSCAD export.
+Its origin is the center of the large hole. The file omits the DXF header,
+so specify its units.
+
+```sh
+uv run --extra dxf svg2hpgl to-hpgl examples/plate.dxf --dxf-units mm -o plate.hgl
+uv run --extra preview svg2hpgl render examples/plate.dxf --dxf-units mm --grid-mm 10 -o grid.png
+uv run --extra preview svg2hpgl compare examples/plate.dxf plate.hgl --dxf-units mm --dpi 203 --output-dir plate-check
+```
+
+![OpenSCAD plate compared with the HPGL plot](../artifacts/dxf/plate.png)
+
+- The converter reads `$INSUNITS` from the original header. Supply
+  `--dxf-units mm`, `cm`, `m`, `in` or `ft` to override it. Unknown or absent
+  units require an explicit choice. This also applies to render and compare.
+- Coordinates retain the CAD origin and signs. Without a page, previews fit
+  visible ink. Both comparison images use the first drawing's frame, so
+  moving a part shows up in the differences. The report records
+  `dxf_mm_per_unit` alongside the frame and ink bounds.
+- `--page-size-mm WIDTH HEIGHT` clips to a page starting at (0, 0). A page
+  would cut away the negative coordinates of this example. For a plotter
+  that needs positive coordinates, move the drawing in CAD before export.
+- DXF curves use a 0.02 mm flattening target in physical space. HPGL uses
+  40 integer units per mm, adding up to 0.0125 mm rounding per axis.
+  For solid areas, `--hatch-spacing-mm 0.3` replaces fills with pen strokes.
+
+### Input profile
+
+Read ASCII DXF R12 through R2018. Only visible, plottable model-space entities
+parallel to the XY plane participate. Freeze or hide unwanted layers in CAD.
+Unsupported visible entities raise an error with the entity type and layer.
+
+| Input | Treatment |
+| --- | --- |
+| `LINE`, `LWPOLYLINE`, 2D `POLYLINE` | Open and closed strokes, including clockwise and counterclockwise bulges |
+| `CIRCLE`, `ARC`, `ELLIPSE`, `SPLINE` | Sampled after block placement with scale taken into account |
+| `INSERT` | One local block level with translation, rotation and positive uniform XY scale |
+| `HATCH`, `SOLID`, `TRACE` | Solid areas including holes, polygonal boundaries and circular arcs |
+| Layer and object attributes | Inherited layer and block properties, indexed colors, true color and physical lineweights. ACI 7 prints black on white |
+
+Excluded features include native DXF text and dimensions, geometric polyline
+widths, patterned linetypes and hatches, gradients, transparency, nested
+blocks, arrays, external references, 3D geometry, paper-space layouts, binary
+DXF, DWG and AutoLISP. Flatten or explode unsupported content in CAD first.
+
+## Export a plot to CAD
+
+```sh
+uv run --extra dxf svg2hpgl to-dxf examples/cad-bracket.hgl -o bracket.dxf
+uv run --extra preview svg2hpgl compare examples/cad-bracket.hgl bracket.dxf --page-size-mm 420 297 --dpi 72 --output-dir bracket-check
+```
+
+![HPGL bearing bracket and corresponding DXF drawing](../artifacts/dxf/bracket.png)
+
+The writer creates ASCII DXF R2010 (`AC1024`) in millimeters. The initial
+view frames the plot. A supplied page sets the view and provides the
+physical bounds for HPGL clipping, scaling and rotation.
+
+| Plotted feature | DXF output |
+| --- | --- |
+| Stroke | Editable `LINE` or `LWPOLYLINE` with closure preserved |
+| Arc or Bézier | Connected segments following the HPGL chord angle or Bézier tolerance |
+| Dashes | Individual drawn segments |
+| Solid areas and dots | Solid `HATCH` regions with holes, or circular boundaries for dots |
+| Labels and annotations | Outlined glyphs and plotted linework. Keep the source for editable wording or dimensions |
+| Pen | Layer such as `PEN_005`, with true color stored per entity so pen changes survive |
+
+DXF supports a fixed set of lineweights. The writer uses the nearest positive
+standard value and reports approximations in a warning. A layer named
+`PEN_001` through `PEN_255` reserves its pen number on reimport.
+
+## Python
+
+```python
+from pathlib import Path
+from svg2hpgl import compare_files, dxf_to_hpgl, hpgl_to_dxf, render_dxf
+
+source = Path("examples/plate.dxf")
+data = source.read_bytes()
+plot = dxf_to_hpgl(data, dxf_units="mm")
+Path("plate.hgl").write_bytes(plot)
+Path("roundtrip.dxf").write_bytes(hpgl_to_dxf(plot))
+
+# Requires the preview extra
+Path("plate.png").write_bytes(render_dxf(data, dxf_units="mm", dpi=203))
+report = compare_files(source, "plate.hgl", output_dir="check", dxf_units="mm")
+```
+
+Both converters accept `page_size_mm=(width, height)`. The forward converter
+also accepts `hatch_spacing_mm`. `render_dxf` supports `grid_mm` and
+`page_size_mm`. File contents and PNG results are bytes.
+
+## Validation
+
+The [conversion tests](../tests/test_dxf.py) audit every bundled HPGL example
+after DXF export, then reimport it. They also check coordinates, units, pen
+mapping, transformations, filled regions and invalid inputs. The
+[preview tests](../tests/test_dxf_preview.py) exercise a separate geometry
+path through the ezdxf drawing frontend. Conversion and preview share DXF
+loading, visibility, styling and block expansion. PyMuPDF draws both previews.
+
+OpenSCAD 2021.01 produced the [plate fixture](../examples/plate.dxf) from
+[its source](../examples/plate.scad). Reopening the round trip in OpenSCAD
+preserved all 14 contours and the original bounds from (−50, −30) to (50, 30)
+mm. OpenSCAD also reopened a separate three-polyline export with all three
+contours intact. These checks cover closed outlines. They do not measure
+how other CAD tools display colors, lineweights or hatches.
+
+With `openscad` on the path, reproduce the plate check from the checkout.
+
+```sh
+openscad -o source.dxf examples/plate.scad
+uv run --extra dxf svg2hpgl to-hpgl source.dxf --dxf-units mm -o plate.hgl
+uv run --extra dxf svg2hpgl to-dxf plate.hgl -o roundtrip.dxf
+echo 'import("roundtrip.dxf");' > reopen.scad
+openscad -o reopened.dxf reopen.scad
+```

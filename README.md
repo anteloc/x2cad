@@ -1,8 +1,8 @@
 # svg2hpgl
 
-Convert drawings between SVG and raw HP-GL/2, preserving
-physical size. Optional PNG previews let you inspect either format and compare
-the drawing before and after conversion.
+Convert SVG and [DXF drawings](docs/dxf.md) to and from raw HP-GL/2 at their
+original physical scale. Optional PNG previews let you inspect all three
+formats and compare the drawing before and after conversion.
 
 The converter supports curves, [repeated SVG elements styled with CSS](docs/svg-reuse.md),
 [colored pens](#pens-and-color), [filled shapes and hatching](#solid-fills-and-hatching)
@@ -81,6 +81,27 @@ conversion and preview. Reconstructed SVG strokes default to 0.35 mm with a mite
 HPGL joins the ends of a stroke that returns to its starting point. This can
 change how an open SVG path looks at that point. Original caps and joins,
 document structure and blank page dimensions are not round-tripped.
+
+## DXF exchange
+
+Install the `dxf` extra for 2D model-space conversion. The `preview` extra
+also includes the DXF dependencies. These commands use the OpenSCAD plate
+and HPGL bearing bracket included in the repository.
+
+```sh
+uv run --extra dxf svg2hpgl to-hpgl examples/plate.dxf --dxf-units mm -o plate.hgl
+uv run --extra dxf svg2hpgl to-dxf examples/cad-bracket.hgl -o bracket.dxf
+uv run --extra preview svg2hpgl compare examples/plate.dxf plate.hgl --dxf-units mm --output-dir plate-check
+```
+
+DXF input keeps its CAD origin, including negative coordinates. Supply
+`--dxf-units` when the drawing has no units. DXF output uses millimeters,
+editable lines and polylines, solid hatches and one layer per pen.
+Curves become segments and labels become outlines.
+
+See the [DXF guide](docs/dxf.md) for units, supported entities, Python usage
+and verification. Inspect the [plate](artifacts/dxf/plate.png) and
+[bearing bracket](artifacts/dxf/bracket.png) comparisons.
 
 ## Pens and color
 
@@ -324,7 +345,8 @@ If macOS still cannot find Cairo, set the search path in your shell.
 export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix)/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
 ```
 
-Use `render` for one PNG or `compare` for both formats. Put the original file first.
+Use `render` for one PNG or `compare` to pair HPGL with SVG or DXF.
+Put the original file first.
 
 ```sh
 uv run --extra preview svg2hpgl render examples/line-art.svg -o before.png
@@ -334,9 +356,9 @@ uv run --extra preview svg2hpgl compare examples/line-art.hgl examples/roundtrip
 ```
 
 Previews default to 300 DPI. Use `--dpi` to change resolution and `--grid-mm 10`
-to draw a labeled millimeter grid under the drawing. Both renderers use
-the supported conversion profile. The HPGL preview interprets commands with ezdxf
-and draws them with PyMuPDF. CairoSVG renders the SVG. Both use a white background.
+to draw a labeled millimeter grid under the drawing. The HPGL and DXF previews
+use separate ezdxf interpreters and draw with PyMuPDF. CairoSVG renders the SVG.
+All three use a white background.
 
 `compare` writes six files to the output directory.
 
@@ -375,7 +397,8 @@ report = compare_files(source, "drawing.hgl", output_dir="comparison")
 ```
 
 `render_svg(svg_text, *, dpi=300, page_size_mm=None)` also returns PNG bytes.
-Importing the package and converting drawings does not load optional dependencies.
+Importing the package and converting between SVG and HPGL work without extras.
+The [DXF API](docs/dxf.md#python) loads its dependencies on demand.
 
 Invalid inputs raise `ConversionError`. Unsupported features raise its subclass
 `UnsupportedFeatureError`. Renderer/dependency failures raise `PreviewError`,
@@ -387,8 +410,8 @@ destination. A write failure during comparison can leave a subset of the six fil
 ## Development and validation
 
 ```sh
-uv sync
-uv run pytest -m 'not preview'
+uv sync --extra dxf --extra sculpt --extra cad
+uv run --no-sync pytest -m 'not preview'
 uv run ruff check src tests tools
 uv run ruff format --check src tests tools
 uv build
