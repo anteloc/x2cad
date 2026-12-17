@@ -7,7 +7,7 @@ import sys
 from dataclasses import asdict
 from importlib.metadata import version
 from io import BytesIO
-from itertools import pairwise
+from itertools import batched, pairwise
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -384,10 +384,53 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
     return drawing, drawing.ink_frame()
 
 
+def _dxf_player(data: bytes, dxf_units: str | None):
+    """Render native DXF entities via ezdxf's frontend independently of read_dxf."""
+    try:
+        import pymupdf  # noqa: F401
+        from ezdxf.addons.drawing import Frontend, recorder
+    except ImportError as exc:
+        raise PreviewError("Install preview dependencies: pip install 'svg2hpgl[preview]'") from exc
+    from .dxf import load_dxf, plot_context, visible_entities
+
+    doc, scale = load_dxf(data, dxf_units)
+    ctx = plot_context(doc)
+    backend = recorder.Recorder()
+    frontend = Frontend(ctx, backend)
+    for entity, props in visible_entities(doc.modelspace().entities_in_redraw_order(), ctx):
+        frontend.draw_entity(entity, props)
+    backend.finalize()
+
+    def mm(vertices):
+        return tuple((v.x * scale, v.y * scale) for v in vertices)
+
+    def flatten(path):
+        return mm(path.flattening(0.005 / scale))
+
+    items = []
+    for record, style in backend.player().recordings():
+        pen = Pen(tuple(bytes.fromhex(style.color[1:7])), style.lineweight)
+        if isinstance(record, recorder.PointsRecord):
+            points = mm(record.points.vertices())
+            items.append(Trace(points, pen) if len(points) <= 2 else Fill((points,), pen))
+        elif isinstance(record, recorder.PathRecord):
+            items.extend(Trace(flatten(path), pen) for path in record.path.sub_paths())
+        elif isinstance(record, recorder.FilledPathsRecord):
+            items.append(Fill(tuple(flatten(path) for path in record.paths), pen, "evenodd"))
+        elif isinstance(record, recorder.SolidLinesRecord):
+            items.extend(Trace(line, pen) for line in batched(mm(record.lines.vertices()), 2))
+        else:
+            raise PreviewError("Unsupported DXF drawing operation")
+    return Drawing(items).require_ink(), scale
+
+
 def _hpgl_image(hpgl: bytes, frame: Frame | None, dpi: int):
-    Image, _, _ = _image_modules()
     drawing, ink_frame = _hpgl_player(hpgl, frame)
-    frame = frame or ink_frame
+    return _drawing_image(drawing, frame or ink_frame, dpi), ink_frame
+
+
+def _drawing_image(drawing: Drawing, frame: Frame, dpi: int):
+    Image, _, _ = _image_modules()
     size = _pixel_size(frame, dpi)
     import pymupdf
 
@@ -436,9 +479,9 @@ def _hpgl_image(hpgl: bytes, frame: Frame | None, dpi: int):
         # PDF pixels use ceil; fix the shared pixel-grid boundary without rescaling ink.
         canvas = Image.new("RGB", size, "white")
         canvas.paste(image, (0, 0))
-        return canvas, ink_frame
+        return canvas
     except (ValueError, OSError, RuntimeError) as exc:
-        raise PreviewError(f"HPGL renderer failed: {exc}") from exc
+        raise PreviewError(f"Plot renderer failed: {exc}") from exc
 
 
 GRID_MARGINS = (48, 12, 16, 28)  # Left, top, right and bottom pixels around the page.
@@ -520,13 +563,32 @@ def render_hpgl(
     return _png(image, dpi)
 
 
+def render_dxf(
+    dxf: bytes,
+    *,
+    dpi: int = 300,
+    page_size_mm: tuple[float, float] | None = None,
+    dxf_units: str | None = None,
+    grid_mm: float | None = None,
+) -> bytes:
+    """Render DXF model space to PNG on a fitted or explicit physical frame."""
+    drawing, _ = _dxf_player(dxf, dxf_units)
+    frame = Frame.page(page_size_mm) if page_size_mm is not None else drawing.ink_frame()
+    image = _drawing_image(drawing, frame, dpi)
+    if grid_mm is not None:
+        image = _grid(image, frame, dpi, grid_mm)
+    return _png(image, dpi)
+
+
 def file_format(path: Path) -> str:
     suffix = path.suffix.lower()
+    if suffix == ".dxf":
+        return "dxf"
     if suffix == ".svg":
         return "svg"
     if suffix in {".hgl", ".hpgl", ".plt"}:
         return "hpgl"
-    raise ConversionError(f"Unknown drawing extension {suffix!r}; use .svg or .hgl")
+    raise ConversionError(f"Unknown drawing extension {suffix!r}. Use .svg, .dxf or .hgl")
 
 
 def _side_by_side(left, right, kinds):
@@ -535,7 +597,7 @@ def _side_by_side(left, right, kinds):
     panel_width = max(width, 180)
     sheet = Image.new("RGB", (panel_width * 2 + 48, height + 62), "#eef1f4")
     draw = ImageDraw.Draw(sheet)
-    formats = {"svg": "SVG", "hpgl": "HP-GL/2"}
+    formats = {"svg": "SVG", "hpgl": "HP-GL/2", "dxf": "DXF"}
     for i, (caption, image) in enumerate([("Before", left), ("After", right)]):
         x = 16 + i * (panel_width + 16)
         draw.text((x, 13), caption, fill="#192d3e", font_size=18)
@@ -554,15 +616,28 @@ def compare_files(
     output_dir: str | Path,
     dpi: int = 300,
     page_size_mm: tuple[float, float] | None = None,
+    dxf_units: str | None = None,
 ) -> dict:
     """Save paired renders and diagnostic overlays; return the JSON-compatible report."""
     Image, ImageChops, _ = _image_modules()
     before, after, output_dir = Path(before), Path(after), Path(output_dir)
     kinds = [file_format(before), file_format(after)]
-    if kinds[0] == kinds[1]:
-        raise ConversionError("Comparison requires one SVG and one HPGL file")
+    if kinds.count("hpgl") != 1:
+        raise ConversionError("Comparison requires one HPGL file and one SVG or DXF file")
+    if dxf_units is not None and "dxf" not in kinds:
+        raise ConversionError("--dxf-units requires a DXF file")
     page = Frame.page(page_size_mm) if page_size_mm is not None else None
-    if kinds[0] == "svg":
+    if "dxf" in kinds:
+        # A fitted window may start anywhere. Only an explicit page clips the HPGL at zero.
+        paths = {kind: path for kind, path in zip(kinds, (before, after))}
+        cad, scale = _dxf_player(paths["dxf"].read_bytes(), dxf_units)
+        plot, _ = _hpgl_player(paths["hpgl"].read_bytes(), page)
+        drawings = {"dxf": cad, "hpgl": plot}
+        first, second = (drawings[kind] for kind in kinds)
+        original, converted = first.ink_frame(), second.ink_frame()
+        frame = page or original
+        left, right = (_drawing_image(d, frame, dpi) for d in (first, second))
+    elif kinds[0] == "svg":
         left, original = _svg_image(before.read_text(encoding="utf-8"), page, dpi)
         frame = page or original
         right, converted = _hpgl_image(after.read_bytes(), frame, dpi)
@@ -592,6 +667,8 @@ def compare_files(
         "renderers": {name: version(name) for name in ("ezdxf", "PyMuPDF", "CairoSVG", "Pillow")},
         "interpretation": "Antialiasing and stroke appearance may differ. The images share a physical scale and were not aligned to match ink.",
     }
+    if "dxf" in kinds:
+        report["dxf_mm_per_unit"] = scale
     artifacts = {
         "before.png": left,
         "after.png": right,

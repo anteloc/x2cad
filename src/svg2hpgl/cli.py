@@ -12,6 +12,7 @@ from . import (
     dxf_to_hpgl,
     hpgl_to_dxf,
     hpgl_to_svg,
+    render_dxf,
     render_hpgl,
     render_svg,
     svg_to_hpgl,
@@ -223,7 +224,7 @@ def main(argv: list[str] | None = None) -> None:
         ("to-hpgl", "Convert SVG or DXF to raw HPGL"),
         ("to-dxf", "Convert raw HPGL to DXF (requires dxf extra)"),
         ("to-svg", "Convert raw HPGL to SVG"),
-        ("render", "Render SVG or HPGL to PNG (requires preview extra)"),
+        ("render", "Render SVG, DXF or HPGL to PNG (requires preview extra)"),
     ):
         command = subcommands.add_parser(name, help=description)
         command.add_argument("input", type=Path)
@@ -237,6 +238,7 @@ def main(argv: list[str] | None = None) -> None:
                 help="Draw solid fills with parallel pen strokes at this spacing in mm",
             )
         if name == "render":
+            _units_option(command)
             command.add_argument("--dpi", type=int, default=300)
             _grid_option(command, None)
     compare = subcommands.add_parser(
@@ -247,6 +249,7 @@ def main(argv: list[str] | None = None) -> None:
     compare.add_argument("--output-dir", type=Path, required=True)
     compare.add_argument("--dpi", type=int, default=300)
     _page_option(compare)
+    _units_option(compare)
     draw = subcommands.add_parser(
         "draw",
         help="Run a Python drawing script, then write its HPGL and PNG previews "
@@ -274,6 +277,7 @@ def main(argv: list[str] | None = None) -> None:
                 args.before,
                 args.after,
                 output_dir=args.output_dir,
+                dxf_units=args.dxf_units,
                 dpi=args.dpi,
                 page_size_mm=args.page_size_mm,
             )
@@ -302,20 +306,17 @@ def main(argv: list[str] | None = None) -> None:
             if args.input.suffix.lower() == ".dxf":
                 raise ConversionError("to-svg requires HPGL input")
             result = hpgl_to_svg(args.input.read_bytes(), page_size_mm=args.page_size_mm).encode()
-        elif file_format(args.input) == "svg":
-            result = render_svg(
-                args.input.read_text(encoding="utf-8"),
-                dpi=args.dpi,
-                page_size_mm=args.page_size_mm,
-                grid_mm=args.grid_mm,
-            )
         else:
-            result = render_hpgl(
-                args.input.read_bytes(),
-                dpi=args.dpi,
-                page_size_mm=args.page_size_mm,
-                grid_mm=args.grid_mm,
-            )
+            kind = file_format(args.input)
+            opts = {"dpi": args.dpi, "page_size_mm": args.page_size_mm, "grid_mm": args.grid_mm}
+            if args.dxf_units and kind != "dxf":
+                raise ConversionError("--dxf-units requires a DXF file")
+            if kind == "dxf":
+                result = render_dxf(args.input.read_bytes(), dxf_units=args.dxf_units, **opts)
+            elif kind == "svg":
+                result = render_svg(args.input.read_text(encoding="utf-8"), **opts)
+            else:
+                result = render_hpgl(args.input.read_bytes(), **opts)
         atomic_write(args.output, result)
     except (ConversionError, OSError, UnicodeError) as exc:
         print(f"svg2hpgl: {exc}", file=sys.stderr)

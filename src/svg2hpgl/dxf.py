@@ -73,20 +73,43 @@ def _validate_plane(entity):
         unsupported(entity, "3D thickness")
 
 
-def _vertices(entity, tolerance):
+def _validate_geometry(entity):
     kind = entity.dxftype()
     _validate_plane(entity)
     if kind == "LINE":
         if entity.dxf.start.z != entity.dxf.end.z:
             unsupported(entity, "3D line")
-        return [entity.dxf.start, entity.dxf.end]
-    if kind in {"LWPOLYLINE", "POLYLINE"}:
+    elif kind in {"LWPOLYLINE", "POLYLINE"}:
         if kind == "POLYLINE" and not entity.is_2d_polyline:
             unsupported(entity, "3D or mesh polyline")
         if entity.has_width:
             unsupported(entity, "geometric polyline width")
         if kind == "POLYLINE" and entity.dxf.flags & 6:
             unsupported(entity, "curve-fitted POLYLINE")
+    elif kind in {"ELLIPSE", "SPLINE"}:
+        if kind == "ELLIPSE" and entity.dxf.major_axis.z:
+            unsupported(entity, "3D major axis")
+        if kind == "SPLINE":
+            for controls in (entity.control_points, entity.fit_points):
+                if len({point[2] for point in controls}) > 1:
+                    unsupported(entity, "3D spline")
+    elif kind == "HATCH":
+        if not entity.dxf.solid_fill or entity.gradient:
+            unsupported(entity, "pattern or gradient fill")
+        for path in entity.paths:
+            if not isinstance(path, PolylinePath) and any(
+                not isinstance(e, (LineEdge, ArcEdge)) for e in path.edges
+            ):
+                unsupported(entity, "expected line or circular hatch edges")
+    elif kind not in {"ARC", "CIRCLE", "SOLID", "TRACE"}:
+        unsupported(entity, "expected 2D model-space geometry")
+
+
+def _vertices(entity, tolerance):
+    kind = entity.dxftype()
+    if kind == "LINE":
+        return [entity.dxf.start, entity.dxf.end]
+    if kind in {"LWPOLYLINE", "POLYLINE"}:
         points = list(entity.vertices_in_wcs() if kind == "LWPOLYLINE" else entity.points_in_wcs())
         if entity.is_closed and points:
             points.append(points[0])
@@ -111,12 +134,6 @@ def _vertices(entity, tolerance):
             ):
                 raise ConversionError(f"Invalid or excessive DXF {kind} radius")
             tolerance = min(tolerance, radius / 8)
-        if kind == "ELLIPSE" and entity.dxf.major_axis.z:
-            unsupported(entity, "3D major axis")
-        if kind == "SPLINE":
-            for controls in (entity.control_points, entity.fit_points):
-                if len({point[2] for point in controls}) > 1:
-                    unsupported(entity, "3D spline")
         vertices = list(entity.flattening(tolerance))
         if len(vertices) > 2 and vertices[0].isclose(vertices[-1], rel_tol=0, abs_tol=1e-10):
             vertices[-1] = vertices[0]
@@ -171,10 +188,7 @@ def _hatch_boundary(entity, path, tolerance):
 
 
 def _area(entity, pen, scale, page):
-    _validate_plane(entity)
     if entity.dxftype() == "HATCH":
-        if not entity.dxf.solid_fill or entity.gradient:
-            unsupported(entity, "pattern or gradient fill")
         paths = entity.paths.rendering_paths(entity.dxf.hatch_style)
         rings = [_hatch_boundary(entity, path, TOLERANCE_MM / scale) for path in paths]
     else:
@@ -197,7 +211,7 @@ def plot_context(doc):
     return ctx
 
 
-def _visible(entities, ctx):
+def visible_entities(entities, ctx):
     for entity in entities:
         if not isinstance(entity, ezdxf.entities.DXFGraphic):
             unsupported(entity, "unknown graphical entity")
@@ -220,7 +234,7 @@ def _visible(entities, ctx):
                 children = entity.virtual_entities(
                     skipped_entity_callback=unsupported, redraw_order=True
                 )
-                yield from _visible(children, ctx)
+                yield from visible_entities(children, ctx)
             finally:
                 ctx.pop_state()
             continue
@@ -228,16 +242,20 @@ def _visible(entities, ctx):
             unsupported(entity, "partial transparency")
         if props.linetype_name != "CONTINUOUS":
             unsupported(entity, f"linetype {props.linetype_name}")
-        match = re.fullmatch(r"PEN_(\d{3})", props.layer)
-        index = int(match[1]) if match and 1 <= int(match[1]) <= 255 else None
-        rgb = tuple(bytes.fromhex(props.color[1:7]))
-        yield entity, Pen(rgb, props.lineweight, index)
+        _validate_geometry(entity)
+        yield entity, props
 
 
 def read_dxf(data: bytes, dxf_units: str | None = None, page: Frame | None = None) -> Drawing:
     doc, scale = load_dxf(data, dxf_units)
     items = []
-    for entity, pen in _visible(doc.modelspace().entities_in_redraw_order(), plot_context(doc)):
+    for entity, props in visible_entities(
+        doc.modelspace().entities_in_redraw_order(), plot_context(doc)
+    ):
+        match = re.fullmatch(r"PEN_(\d{3})", props.layer)
+        index = int(match[1]) if match and 1 <= int(match[1]) <= 255 else None
+        rgb = tuple(bytes.fromhex(props.color[1:7]))
+        pen = Pen(rgb, props.lineweight, index)
         try:
             if entity.dxftype() in {"HATCH", "SOLID", "TRACE"}:
                 area = _area(entity, pen, scale, page)
