@@ -3,15 +3,15 @@
 The walls, frame, door, bolts, handwheel and time lock are 3D models built with build123d.
 The cad module projects and cuts them with hidden-line removal, and the drafting module adds
 the sheet, dimensions, balloons, parts list and title block.
-Run: uv run --extra preview --extra cad svg2hpgl draw examples/bank-vault.py
+Run: uv run --extra preview --extra cad x2cad draw examples/bank-vault.py
 """
 
 import math
 
 from build123d import Box, Compound, Cylinder, Pos, Rot
 
-from svg2hpgl import Plot, cad
-from svg2hpgl import drafting as d
+from x2cad import Plot, cad
+from x2cad import drafting as d
 
 # The model in millimeters: X to the right, Y to the back (into the vault), Z up. The bank hall
 # is at Y < 0, the wall's face is at Y = 0, and the door's axis runs along Y.
@@ -163,7 +163,7 @@ d.title_block(
         "SHEET": "1 OF 1",
         "REVISION": "A",
         "DATE": "2026-12-15",
-        "DRAWN": "SVG2HPGL",
+        "DRAWN": "X2CAD",
         "UNITS": "MM",
     },
     subtitle="SCHEMATIC: ROUND VAULT DOOR IN ITS FRAME, FRONT VIEW, PLAN AND SECTION",

@@ -107,10 +107,10 @@ before running the following commands from the repository root.
 
 ```sh
 uv run --extra preview pytest
-uv run svg2hpgl to-hpgl examples/line-art.svg -o examples/line-art.hgl
-uv run svg2hpgl to-svg examples/line-art.hgl -o examples/roundtrip.svg --page-size-mm 60 40
-uv run --extra preview svg2hpgl compare examples/line-art.svg examples/line-art.hgl --output-dir artifacts/forward
-uv run --extra preview svg2hpgl compare examples/line-art.hgl examples/roundtrip.svg --page-size-mm 60 40 --output-dir artifacts/reverse
+uv run x2cad to-hpgl examples/line-art.svg -o examples/line-art.hgl
+uv run x2cad to-svg examples/line-art.hgl -o examples/roundtrip.svg --page-size-mm 60 40
+uv run --extra preview x2cad compare examples/line-art.svg examples/line-art.hgl --output-dir artifacts/forward
+uv run --extra preview x2cad compare examples/line-art.hgl examples/roundtrip.svg --page-size-mm 60 40 --output-dir artifacts/reverse
 ```
 
 Tests verify geometry independently in each direction before testing round trips.

@@ -57,7 +57,7 @@ def _grid_option(parser: argparse.ArgumentParser, default: float | None) -> None
 def _script_plot(script: Path) -> Plot:
     plot = runpy.run_path(str(script), run_name="__main__").get("plot")
     if not isinstance(plot, Plot):
-        raise SystemExit(f"svg2hpgl: {script} must assign a Plot to a variable named plot")
+        raise SystemExit(f"x2cad: {script} must assign a Plot to a variable named plot")
     return plot
 
 
@@ -319,5 +319,5 @@ def main(argv: list[str] | None = None) -> None:
                 result = render_hpgl(args.input.read_bytes(), **opts)
         atomic_write(args.output, result)
     except (ConversionError, OSError, UnicodeError) as exc:
-        print(f"svg2hpgl: {exc}", file=sys.stderr)
+        print(f"x2cad: {exc}", file=sys.stderr)
         raise SystemExit(1) from None

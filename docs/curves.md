@@ -14,10 +14,10 @@ Run these commands after [setting up previews](../README.md#render-and-compare).
 Use the original page dimensions when importing the plot to retain margins.
 
 ```sh
-uv run svg2hpgl to-hpgl examples/camera.svg -o plotted.hgl
-uv run svg2hpgl to-svg examples/camera.hgl -o converted.svg --page-size-mm 90 60
-uv run --extra preview svg2hpgl compare examples/camera.svg plotted.hgl --dpi 254 --output-dir forward
-uv run --extra preview svg2hpgl compare examples/camera.hgl converted.svg --dpi 254 --page-size-mm 90 60 --output-dir reverse
+uv run x2cad to-hpgl examples/camera.svg -o plotted.hgl
+uv run x2cad to-svg examples/camera.hgl -o converted.svg --page-size-mm 90 60
+uv run --extra preview x2cad compare examples/camera.svg plotted.hgl --dpi 254 --output-dir forward
+uv run --extra preview x2cad compare examples/camera.hgl converted.svg --dpi 254 --page-size-mm 90 60 --output-dir reverse
 ```
 
 The Python API uses the same settings. The tolerance is fixed for this stage.
@@ -43,7 +43,7 @@ between 0.5° and 180°. The physical error relative to an ideal circle of radiu
 
 For SVG curves and HPGL Béziers, the converter targets **0.02 mm** maximum
 distance between the mathematical centerline and its line approximation.
-The [sampler](../src/svg2hpgl/curves.py) uses the linear interpolation error
+The [sampler](../src/x2cad/curves.py) uses the linear interpolation error
 bound `M × h² / 8`, where `h` is the parameter step and `M` bounds the
 length of the second derivative in physical coordinates.
 

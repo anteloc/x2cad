@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from svg2hpgl import dxf_to_hpgl, hpgl_to_dxf
-from svg2hpgl.geometry import UNITS_PER_MM, Frame, Trace
-from svg2hpgl.hpgl import read_hpgl
-from svg2hpgl.preview import _drawing_image, _dxf_player, _hpgl_player
+from x2cad import dxf_to_hpgl, hpgl_to_dxf
+from x2cad.geometry import UNITS_PER_MM, Frame, Trace
+from x2cad.hpgl import read_hpgl
+from x2cad.preview import _drawing_image, _dxf_player, _hpgl_player
 
 pytestmark = pytest.mark.preview
 ImageChops = pytest.importorskip("PIL.ImageChops")

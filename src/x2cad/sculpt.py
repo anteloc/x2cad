@@ -3,7 +3,7 @@
 A Shape is a field f(x, y) in millimeters, on the Plot's page coordinates (origin bottom left,
 Y up): negative inside, zero on the outline and positive outside. Combine, blend and warp
 shapes freely, then trace them onto a Plot with outline, hatch or contours.
-Requires the sculpt extra: pip install 'svg2hpgl[sculpt]'.
+Requires the sculpt extra: pip install 'x2cad[sculpt]'.
 """
 
 import math
@@ -13,7 +13,7 @@ try:
     import contourpy
     import numpy as np
 except ImportError as exc:  # pragma: no cover - exercised only without the extra
-    raise ImportError("svg2hpgl.sculpt requires: pip install 'svg2hpgl[sculpt]'") from exc
+    raise ImportError("x2cad.sculpt requires: pip install 'x2cad[sculpt]'") from exc
 
 from .dsl import Plot
 from .errors import ConversionError

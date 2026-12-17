@@ -2,12 +2,12 @@
 
 Redrawn after the drawing by Mervyn Pritchard. Geometry is modeled in the source image's
 pixel coordinates (2048 x 1444, Y down) and mapped onto an A3 sheet.
-Run: uv run --extra preview svg2hpgl draw examples/nomadic.py
+Run: uv run --extra preview x2cad draw examples/nomadic.py
 """
 
 import math
 
-from svg2hpgl import Plot
+from x2cad import Plot
 
 plot = Plot(420, 297)
 K = 420 / 2048  # Sheet millimeters per source pixel

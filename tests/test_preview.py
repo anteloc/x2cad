@@ -5,9 +5,9 @@ from conftest import svg_document
 from hypothesis import given
 from hypothesis import strategies as st
 
-from svg2hpgl import ConversionError, hpgl_to_svg, svg_to_hpgl
-from svg2hpgl.coordinates import clip_segment
-from svg2hpgl.preview import compare_files, render_hpgl, render_svg
+from x2cad import ConversionError, hpgl_to_svg, svg_to_hpgl
+from x2cad.coordinates import clip_segment
+from x2cad.preview import compare_files, render_hpgl, render_svg
 
 pytestmark = pytest.mark.preview
 Image = pytest.importorskip("PIL.Image")
@@ -295,8 +295,8 @@ def test_preview_does_not_use_converter_geometry(fixtures, monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("Renderer used converter geometry")
 
-    monkeypatch.setattr("svg2hpgl.hpgl.read_hpgl", forbidden)
-    monkeypatch.setattr("svg2hpgl.svg.read_svg", forbidden)
+    monkeypatch.setattr("x2cad.hpgl.read_hpgl", forbidden)
+    monkeypatch.setattr("x2cad.svg.read_svg", forbidden)
     render_hpgl((fixtures / "line.hgl").read_bytes())
     render_svg((fixtures / "line.svg").read_text())
 
@@ -392,7 +392,7 @@ def test_preview_configuration_matches_physical_plot(setup, physical, monkeypatc
     def forbidden(*args, **kwargs):
         raise AssertionError("Preview reused converter clipping")
 
-    monkeypatch.setattr("svg2hpgl.hpgl.clip_segment", forbidden)
+    monkeypatch.setattr("x2cad.hpgl.clip_segment", forbidden)
 
     def render(commands):
         return render_hpgl(b"IN;SP1;" + commands, page_size_mm=(20, 10), dpi=254)
@@ -420,7 +420,7 @@ def test_hpgl_bezier_preview_independent_of_converter(command, monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("Preview reused conversion geometry")
 
-    monkeypatch.setattr("svg2hpgl.hpgl.bezier_points", forbidden)
+    monkeypatch.setattr("x2cad.hpgl.bezier_points", forbidden)
     data = b"SP1;PU40,80;PD;" + command + b";PU;"
     image = Image.open(BytesIO(render_hpgl(data, dpi=254)))
     assert image.size == (84, 64)

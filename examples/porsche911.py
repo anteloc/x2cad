@@ -1,6 +1,6 @@
 """Porsche 911 2.4 coupe (1972-73) general arrangement: an engineering drawing on an A3 sheet.
 
-Run: uv run --extra preview --extra sculpt --extra cad svg2hpgl draw examples/porsche911.py
+Run: uv run --extra preview --extra sculpt --extra cad x2cad draw examples/porsche911.py
 
 Each part of the toolset draws what it does best on one Plot:
 - drafting: the ISO sheet, views at a scale, dimensions, balloons, tables and title block;
@@ -18,9 +18,9 @@ from contextlib import contextmanager
 
 import build123d as bd
 
-from svg2hpgl import Plot, cad
-from svg2hpgl import drafting as d
-from svg2hpgl import sculpt as s
+from x2cad import Plot, cad
+from x2cad import drafting as d
+from x2cad import sculpt as s
 
 plot = Plot(420, 297)  # A3 landscape
 THICK, THIN, AIR, GRID = d.THICK, d.THIN, 3, 4
@@ -945,7 +945,7 @@ d.title_block(
         "UNITS": "MM",
         "SHEET": "A3, 1 OF 1",
         "DATE": "2026-12-15",
-        "DRAWN": "SVG2HPGL",
+        "DRAWN": "X2CAD",
         "DRAWING NO.": "EX-911-GA-02",
         "REVISION": "B",
         "STATUS": "ILLUSTRATION",

@@ -6,10 +6,10 @@ import pytest
 
 bd = pytest.importorskip("build123d")
 
-from svg2hpgl import ConversionError, Plot, cad
-from svg2hpgl import drafting as d
-from svg2hpgl.geometry import Drawing, Trace
-from svg2hpgl.hpgl import ENCODING, commands, read_hpgl
+from x2cad import ConversionError, Plot, cad
+from x2cad import drafting as d
+from x2cad.geometry import Drawing, Trace
+from x2cad.hpgl import ENCODING, commands, read_hpgl
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
 ISOMETRIC = ((1, 1, -1), (0, 0, 1))

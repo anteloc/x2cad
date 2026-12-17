@@ -5,9 +5,9 @@ from xml.etree import ElementTree as ET
 import pytest
 from conftest import svg_document
 
-from svg2hpgl import ConversionError, UnsupportedFeatureError, hpgl_to_svg, svg_to_hpgl
-from svg2hpgl.hpgl import read_hpgl
-from svg2hpgl.svg import read_svg
+from x2cad import ConversionError, UnsupportedFeatureError, hpgl_to_svg, svg_to_hpgl
+from x2cad.hpgl import read_hpgl
+from x2cad.svg import read_svg
 
 
 def distance_to_stroke(point, stroke):

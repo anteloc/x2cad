@@ -3,7 +3,7 @@
 Sheet 3 of 3 after bbq-double.py and bbq-double-parts.py. Each grid rests on rails and the long
 sides are open, so the lower grid slides out sideways and the upper grid lifts off, with nothing
 to take apart. The three states and a cross-section come from the same 3D model.
-Run: uv run --extra preview --extra cad svg2hpgl draw examples/bbq-double-use.py
+Run: uv run --extra preview --extra cad x2cad draw examples/bbq-double-use.py
 """
 
 import math
@@ -27,8 +27,8 @@ from bbq_model import (
 from bbq_model import T as SHEET  # `T` is the sheet thickness here, and the name of a view below.
 from build123d import Compound, Pos
 
-from svg2hpgl import Plot, cad
-from svg2hpgl import drafting as d
+from x2cad import Plot, cad
+from x2cad import drafting as d
 
 F = "front"
 ISO = ((1, 1, -1), (0, 0, 1))  # From the front, left and above.
@@ -128,7 +128,7 @@ d.title_block(
         "SHEET": "3 OF 3",
         "REVISION": "B",
         "DATE": "2026-12-16",
-        "DRAWN": "SVG2HPGL",
+        "DRAWN": "X2CAD",
         "UNITS": "MM",
     },
     subtitle="USE: THE LOWER GRID SLIDES OUT, THE UPPER GRID LIFTS OFF",

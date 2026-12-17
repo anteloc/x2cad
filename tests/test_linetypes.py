@@ -1,9 +1,9 @@
 import pytest
 
-from svg2hpgl import ConversionError, Plot, UnsupportedFeatureError
-from svg2hpgl.hpgl import commands, read_hpgl
-from svg2hpgl.linetypes import dash
-from svg2hpgl.sections import Program
+from x2cad import ConversionError, Plot, UnsupportedFeatureError
+from x2cad.hpgl import commands, read_hpgl
+from x2cad.linetypes import dash
+from x2cad.sections import Program
 
 
 def spans(pieces):
@@ -160,7 +160,7 @@ def test_section_stubs_keep_line_types():
 @pytest.mark.preview
 def test_preview_dashes_like_the_reader():
     pytest.importorskip("ezdxf")
-    from svg2hpgl.preview import _hpgl_player
+    from x2cad.preview import _hpgl_player
 
     data = b"IN;SP1;UL3,40,10,0,10,40;LT3,6,1;PU0,0;PD2000,0,2000,800;PU;PD0,800;LT-2,4,1;PU0,1600;PD2000,1600;LT2,3,1;PU0,0;ER1200,400;PU3000,1000;CI400;"
     preview = [

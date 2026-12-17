@@ -5,12 +5,12 @@ from itertools import pairwise
 
 import pytest
 
-from svg2hpgl import ConversionError, UnsupportedFeatureError, dxf_to_hpgl, hpgl_to_dxf
-from svg2hpgl.hpgl import read_hpgl
+from x2cad import ConversionError, UnsupportedFeatureError, dxf_to_hpgl, hpgl_to_dxf
+from x2cad.hpgl import read_hpgl
 
 ezdxf = pytest.importorskip("ezdxf")
 pytest.importorskip("PIL")
-from svg2hpgl.dxf import load_dxf
+from x2cad.dxf import load_dxf
 
 
 def encode(doc):
@@ -97,7 +97,7 @@ def test_explicit_page_clips_segments_without_joining_across_gap():
 
 
 def test_unsupported_entity_identifies_layer_and_preserves_output(tmp_path):
-    from svg2hpgl.cli import main
+    from x2cad.cli import main
 
     doc = ezdxf.new(units=4)
     doc.modelspace().add_line((0, 0), (1, 2))
@@ -114,7 +114,7 @@ def test_unsupported_entity_identifies_layer_and_preserves_output(tmp_path):
 
 
 def test_cli_both_directions_uppercase_and_unit_override(tmp_path):
-    from svg2hpgl.cli import main
+    from x2cad.cli import main
 
     source, hpgl, target = tmp_path / "in.DXF", tmp_path / "out.plt", tmp_path / "out.dxf"
     source.write_bytes(MINIMAL)
@@ -155,7 +155,7 @@ def test_bulges_keep_traversal_and_close(legacy, bulge, apex):
 def test_circular_geometry_in_inches_and_reverse_normal():
     import math
 
-    from svg2hpgl.dxf import read_dxf
+    from x2cad.dxf import read_dxf
 
     doc = ezdxf.new(units=1)
     model = doc.modelspace()

@@ -10,8 +10,8 @@ The [SVG ticket](../examples/ticket.svg) uses accented characters, embedded
 CSS, two weights, right and center anchors, and colored spans.
 
 ```sh
-uv run svg2hpgl to-hpgl examples/ticket.svg -o ticket.hgl
-uv run --extra preview svg2hpgl compare examples/ticket.svg ticket.hgl --dpi 254 --output-dir ticket
+uv run x2cad to-hpgl examples/ticket.svg -o ticket.hgl
+uv run --extra preview x2cad compare examples/ticket.svg ticket.hgl --dpi 254 --output-dir ticket
 ```
 
 ![SVG ticket and its plotted outlines](../artifacts/ticket.png)
@@ -40,8 +40,8 @@ The [HPGL ticket](../examples/labels.hgl) uses fixed character cells. It is
 a separate input drawing. Both tickets have a 90 × 45 mm page.
 
 ```sh
-uv run svg2hpgl to-svg examples/labels.hgl -o labels.svg --page-size-mm 90 45
-uv run --extra preview svg2hpgl compare examples/labels.hgl labels.svg --page-size-mm 90 45 --dpi 254 --output-dir labels
+uv run x2cad to-svg examples/labels.hgl -o labels.svg --page-size-mm 90 45
+uv run --extra preview x2cad compare examples/labels.hgl labels.svg --page-size-mm 90 45 --dpi 254 --output-dir labels
 ```
 
 ![HPGL ticket and its reconstructed SVG paths](../artifacts/labels.png)

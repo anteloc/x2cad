@@ -12,9 +12,9 @@ Its origin is the center of the large hole. The file omits the DXF header,
 so specify its units.
 
 ```sh
-uv run --extra dxf svg2hpgl to-hpgl examples/plate.dxf --dxf-units mm -o plate.hgl
-uv run --extra preview svg2hpgl render examples/plate.dxf --dxf-units mm --grid-mm 10 -o grid.png
-uv run --extra preview svg2hpgl compare examples/plate.dxf plate.hgl --dxf-units mm --dpi 203 --output-dir plate-check
+uv run --extra dxf x2cad to-hpgl examples/plate.dxf --dxf-units mm -o plate.hgl
+uv run --extra preview x2cad render examples/plate.dxf --dxf-units mm --grid-mm 10 -o grid.png
+uv run --extra preview x2cad compare examples/plate.dxf plate.hgl --dxf-units mm --dpi 203 --output-dir plate-check
 ```
 
 ![OpenSCAD plate compared with the HPGL plot](../artifacts/dxf/plate.png)
@@ -55,8 +55,8 @@ DXF, DWG and AutoLISP. Flatten or explode unsupported content in CAD first.
 ## Export a plot to CAD
 
 ```sh
-uv run --extra dxf svg2hpgl to-dxf examples/cad-bracket.hgl -o bracket.dxf
-uv run --extra preview svg2hpgl compare examples/cad-bracket.hgl bracket.dxf --page-size-mm 420 297 --dpi 72 --output-dir bracket-check
+uv run --extra dxf x2cad to-dxf examples/cad-bracket.hgl -o bracket.dxf
+uv run --extra preview x2cad compare examples/cad-bracket.hgl bracket.dxf --page-size-mm 420 297 --dpi 72 --output-dir bracket-check
 ```
 
 ![HPGL bearing bracket and corresponding DXF drawing](../artifacts/dxf/bracket.png)
@@ -82,7 +82,7 @@ standard value and reports approximations in a warning. A layer named
 
 ```python
 from pathlib import Path
-from svg2hpgl import compare_files, dxf_to_hpgl, hpgl_to_dxf, render_dxf
+from x2cad import compare_files, dxf_to_hpgl, hpgl_to_dxf, render_dxf
 
 source = Path("examples/plate.dxf")
 data = source.read_bytes()
@@ -152,8 +152,8 @@ With `openscad` on the path, reproduce the plate check from the checkout.
 
 ```sh
 openscad -o source.dxf examples/plate.scad
-uv run --extra dxf svg2hpgl to-hpgl source.dxf --dxf-units mm -o plate.hgl
-uv run --extra dxf svg2hpgl to-dxf plate.hgl -o roundtrip.dxf
+uv run --extra dxf x2cad to-hpgl source.dxf --dxf-units mm -o plate.hgl
+uv run --extra dxf x2cad to-dxf plate.hgl -o roundtrip.dxf
 echo 'import("roundtrip.dxf");' > reopen.scad
 openscad -o reopened.dxf reopen.scad
 ```

@@ -1,12 +1,12 @@
 """Shaft assembly: an ISO-style engineering drawing on an A3 sheet, with the drafting module.
 
-Run: uv run --extra preview svg2hpgl draw examples/drafting.py
+Run: uv run --extra preview x2cad draw examples/drafting.py
 """
 
 import math
 
-from svg2hpgl import Plot
-from svg2hpgl import drafting as d
+from x2cad import Plot
+from x2cad import drafting as d
 
 plot = Plot(420, 297)
 d.pens(plot, 0.5)  # Pen 1: 0.5 mm outlines; pen 2: 0.25 mm dimensions, hatching and text.
@@ -151,7 +151,7 @@ d.title_block(
         "SHEET": "1 OF 1",
         "REVISION": "A",
         "DATE": "2026-12-15",
-        "DRAWN": "SVG2HPGL",
+        "DRAWN": "X2CAD",
         "UNITS": "MM",
     },
     subtitle="DRAFTING EXAMPLE: VIEWS, SECTION, DETAIL, DIMENSIONS, PARTS LIST",

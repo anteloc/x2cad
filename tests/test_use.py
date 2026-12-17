@@ -1,8 +1,8 @@
 import pytest
 from conftest import svg_document
 
-from svg2hpgl import ConversionError, UnsupportedFeatureError, hpgl_to_svg, svg_to_hpgl
-from svg2hpgl.hpgl import read_hpgl
+from x2cad import ConversionError, UnsupportedFeatureError, hpgl_to_svg, svg_to_hpgl
+from x2cad.hpgl import read_hpgl
 
 
 def strokes(body):
@@ -123,7 +123,7 @@ def test_deep_nesting_fails_with_a_conversion_diagnostic():
 
 
 def test_expansion_is_bounded_even_for_acyclic_references(monkeypatch):
-    monkeypatch.setattr("svg2hpgl.svg._MAX_INSTANCE_NODES", 20)
+    monkeypatch.setattr("x2cad.svg._MAX_INSTANCE_NODES", 20)
     definitions = '<line id="a0" x2="1"/>' + "".join(
         f'<g id="a{i}"><use href="#a{i - 1}"/><use href="#a{i - 1}"/></g>' for i in range(1, 6)
     )

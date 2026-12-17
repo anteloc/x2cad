@@ -24,7 +24,7 @@ try:
     from ezdxf.lldxf.const import VALID_DXF_LINEWEIGHTS
     from ezdxf.xclip import XClip
 except ImportError as exc:
-    raise ConversionError("Install DXF support: pip install 'svg2hpgl[dxf]'") from exc
+    raise ConversionError("Install DXF support: pip install 'x2cad[dxf]'") from exc
 
 _UNIT_MM = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4, "ft": 304.8}
 _DECLARED = {1: "in", 2: "ft", 4: "mm", 5: "cm", 6: "m"}

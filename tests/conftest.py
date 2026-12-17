@@ -21,7 +21,7 @@ def svg_document(body: str, *, width="20mm", height="10mm", viewbox="0 0 20 10")
 def run(*args, **kwargs) -> subprocess.CompletedProcess:
     """Run the command-line interface in a subprocess."""
     return subprocess.run(
-        [sys.executable, "-m", "svg2hpgl", *map(str, args)],
+        [sys.executable, "-m", "x2cad", *map(str, args)],
         capture_output=True,
         text=True,
         check=False,

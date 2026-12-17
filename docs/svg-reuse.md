@@ -12,8 +12,8 @@ After [installing previews](../README.md#render-and-compare), run these commands
 from the checkout.
 
 ```sh
-uv run svg2hpgl to-hpgl examples/compass.svg -o compass.hgl
-uv run --extra preview svg2hpgl compare examples/compass.svg compass.hgl --dpi 254 --output-dir compass
+uv run x2cad to-hpgl examples/compass.svg -o compass.hgl
+uv run --extra preview x2cad compare examples/compass.svg compass.hgl --dpi 254 --output-dir compass
 ```
 
 ## Reuse a shape

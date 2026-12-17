@@ -10,8 +10,8 @@ sides. A 90° rotation places the border 6 mm from each edge of the page.
 Run these commands from the checkout after [installing previews](../README.md#render-and-compare).
 
 ```sh
-uv run svg2hpgl to-svg examples/alpine-lake.hgl -o lake.svg --page-size-mm 100 60
-uv run --extra preview svg2hpgl compare examples/alpine-lake.hgl lake.svg --page-size-mm 100 60 --dpi 254 --output-dir lake
+uv run x2cad to-svg examples/alpine-lake.hgl -o lake.svg --page-size-mm 100 60
+uv run --extra preview x2cad compare examples/alpine-lake.hgl lake.svg --page-size-mm 100 60 --dpi 254 --output-dir lake
 ```
 
 In Python, pass `page_size_mm=(100, 60)` to `hpgl_to_svg`, `render_hpgl` and

@@ -1,8 +1,8 @@
-"""A house scene using every Plot method. Run: uv run --extra preview svg2hpgl draw examples/house.py"""
+"""A house scene using every Plot method. Run: uv run --extra preview x2cad draw examples/house.py"""
 
 import math
 
-from svg2hpgl import Plot
+from x2cad import Plot
 
 plot = Plot(120, 80)  # mm, origin at the bottom left, Y up
 

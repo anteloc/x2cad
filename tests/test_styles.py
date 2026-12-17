@@ -1,7 +1,7 @@
 import pytest
 from conftest import svg_document
 
-from svg2hpgl import ConversionError, UnsupportedFeatureError, svg_to_hpgl
+from x2cad import ConversionError, UnsupportedFeatureError, svg_to_hpgl
 
 
 def test_author_cascade_and_document_order():

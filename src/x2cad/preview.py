@@ -30,7 +30,7 @@ def _image_modules():
     try:
         from PIL import Image, ImageChops, ImageDraw
     except ImportError as exc:
-        raise PreviewError("Install preview dependencies: pip install 'svg2hpgl[preview]'") from exc
+        raise PreviewError("Install preview dependencies: pip install 'x2cad[preview]'") from exc
     return Image, ImageChops, ImageDraw
 
 
@@ -70,7 +70,7 @@ def _cairosvg():
         return cairosvg
     except (ImportError, OSError) as exc:
         raise PreviewError(
-            "SVG previews require svg2hpgl[preview] and the native Cairo library. "
+            "SVG previews require x2cad[preview] and the native Cairo library. "
             "See README.md for Cairo installation and macOS library-path setup."
         ) from exc
     finally:
@@ -143,7 +143,7 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
         from ezdxf.math.clipping import CohenSutherlandLineClipping2d
         from ezdxf.path import Path as PlotPath
     except ImportError as exc:
-        raise PreviewError("Install preview dependencies: pip install 'svg2hpgl[preview]'") from exc
+        raise PreviewError("Install preview dependencies: pip install 'x2cad[preview]'") from exc
 
     class PlotPage(Coordinates):
         def page_point(self, x, y):
@@ -390,7 +390,7 @@ def _dxf_player(data: bytes, dxf_units: str | None):
         import pymupdf  # noqa: F401
         from ezdxf.addons.drawing import Frontend, recorder
     except ImportError as exc:
-        raise PreviewError("Install preview dependencies: pip install 'svg2hpgl[preview]'") from exc
+        raise PreviewError("Install preview dependencies: pip install 'x2cad[preview]'") from exc
     from .dxf import dxf_errors, load_dxf, plot_context, visible_entities
 
     doc, scale = load_dxf(data, dxf_units)

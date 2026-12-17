@@ -4,7 +4,7 @@ The car is sharp; the world behind it smears into horizontal streaks. Everything
 to back: each part hides the lines of whatever is drawn after it, cut with pyclipper, so the
 plot has no overlapping ink. The car is modeled in meters (x forward, y up) and the road in
 perspective, with the camera 0.6 m above the asphalt. Pens are colors: it needs 11 of them.
-Run: uv run --extra preview svg2hpgl draw examples/highway.py
+Run: uv run --extra preview x2cad draw examples/highway.py
 """
 
 import math
@@ -13,7 +13,7 @@ from itertools import pairwise
 
 import pyclipper as pc
 
-from svg2hpgl import Plot
+from x2cad import Plot
 
 W, H = 297, 210  # A4 landscape
 FRAME = 9  # Margin to the picture frame

@@ -2,7 +2,7 @@
 
 Sheet 2 of 3 after bbq-double.py: the end plate, trough panel, grid and rail, each with the
 dimensions a laser-cutting shop needs. Every number comes from the model's own constants.
-Run: uv run --extra preview --extra cad svg2hpgl draw examples/bbq-double-parts.py
+Run: uv run --extra preview --extra cad x2cad draw examples/bbq-double-parts.py
 """
 
 import math
@@ -52,8 +52,8 @@ from bbq_model import (
 from bbq_model import T as SHEET  # `T` is the sheet thickness here, and the name of a view below.
 from build123d import Box, Pos
 
-from svg2hpgl import Plot, cad
-from svg2hpgl import drafting as d
+from x2cad import Plot, cad
+from x2cad import drafting as d
 
 F, TOP, L = "front", "top", "left"
 HALF = W / 2
@@ -198,7 +198,7 @@ d.title_block(
         "SHEET": "2 OF 3",
         "REVISION": "B",
         "DATE": "2026-12-16",
-        "DRAWN": "SVG2HPGL",
+        "DRAWN": "X2CAD",
         "UNITS": "MM",
     },
     subtitle="PART DRAWINGS: END PLATE, TROUGH PANEL, GRID, RAIL",

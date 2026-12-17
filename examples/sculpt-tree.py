@@ -1,11 +1,11 @@
 """A tree on a hill, sculpted from strokes and blobs, shaded like an engraving.
 
-Run: uv run --extra preview --extra sculpt svg2hpgl draw examples/sculpt-tree.py
+Run: uv run --extra preview --extra sculpt x2cad draw examples/sculpt-tree.py
 A plotter cannot hide lines, so shapes in front are subtracted from the shapes behind them.
 """
 
-from svg2hpgl import Plot
-from svg2hpgl import sculpt as s
+from x2cad import Plot
+from x2cad import sculpt as s
 
 plot = Plot(180, 200)
 plot.pen(2, color="#2f5d3a", width=0.18)  # Leaves

@@ -8,8 +8,8 @@ from xml.sax.saxutils import escape
 import font_roboto
 import pytest
 
-from svg2hpgl import hpgl_to_svg, svg_to_hpgl
-from svg2hpgl.preview import render_hpgl
+from x2cad import hpgl_to_svg, svg_to_hpgl
+from x2cad.preview import render_hpgl
 
 pytestmark = [pytest.mark.preview, pytest.mark.reference]
 

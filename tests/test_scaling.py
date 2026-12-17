@@ -4,9 +4,9 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from svg2hpgl import ConversionError, hpgl_to_svg
-from svg2hpgl.geometry import Frame
-from svg2hpgl.hpgl import read_hpgl
+from x2cad import ConversionError, hpgl_to_svg
+from x2cad.geometry import Frame
+from x2cad.hpgl import read_hpgl
 
 
 def strokes(body, page=None):

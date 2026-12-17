@@ -1,6 +1,6 @@
 ---
 name: hpgl-dsl
-description: 'Draw pictures as HP-GL/2 plotter files by writing Python with the svg2hpgl Plot DSL, then render, inspect and fix them in a loop. Use when asked to draw, plot, sketch or illustrate something as HPGL, HP-GL/2 or for a pen plotter, or to change a drawing script that assigns a Plot to `plot`. Covers the draw command, millimeter coordinates (origin bottom left, Y up), every Plot method and the HPGL it emits, the summary warnings, the grid preview, and fixing one named section at a time with stable ids (sections list, show, render, extract, replace, diff).'
+description: 'Draw pictures as HP-GL/2 plotter files by writing Python with the x2cad Plot DSL, then render, inspect and fix them in a loop. Use when asked to draw, plot, sketch or illustrate something as HPGL, HP-GL/2 or for a pen plotter, or to change a drawing script that assigns a Plot to `plot`. Covers the draw command, millimeter coordinates (origin bottom left, Y up), every Plot method and the HPGL it emits, the summary warnings, the grid preview, and fixing one named section at a time with stable ids (sections list, show, render, extract, replace, diff).'
 ---
 
 # Draw HP-GL/2 with Python
@@ -14,7 +14,7 @@ For organic or artistic shapes such as hands, figures, trees or landscapes, use 
 1. Write `name.py`. It must assign the drawing to a module-level variable named `plot`.
 2. Run it from the repository root:
    ```sh
-   uv run --extra preview svg2hpgl draw name.py   # options: -o out.hgl, --dpi 150, --grid-mm 10
+   uv run --extra preview x2cad draw name.py   # options: -o out.hgl, --dpi 150, --grid-mm 10
    ```
 3. Read the summary on stdout, then view both images with your image reader:
    - `name.png`: the page as plotted.
@@ -59,7 +59,7 @@ Fix the warnings that matter, then draw again. Dimension text above its own dime
 ## API
 
 ```python
-from svg2hpgl import Plot
+from x2cad import Plot
 
 plot = Plot(width, height)   # page size in mm; pen 1 (black, 0.35 mm) is selected
 ```
@@ -90,7 +90,7 @@ plot = Plot(width, height)   # page size in mm; pen 1 (black, 0.35 mm) is select
 
 ```python
 import math
-from svg2hpgl import Plot
+from x2cad import Plot
 
 plot = Plot(60, 45)
 plot.comment("Frame")
@@ -129,10 +129,10 @@ Each `plot.comment(...)` starts a section, which runs to the next comment. Every
 A selection `-s SECTION` is a section id, a 1-based index or part of a title, ignoring case, and can repeat. For example, `-s "Front elevation"` selects every section of that view.
 
 ```sh
-uv run svg2hpgl sections list name.hgl                    # id, line, bytes, pens and ink bounds of each section
-uv run svg2hpgl sections show name.hgl -s fe-lamps         # the section's HPGL
-uv run --extra preview svg2hpgl sections render name.hgl -s fe-lamps -o lamps.png             # over the faded page
-uv run --extra preview svg2hpgl sections render name.hgl -s fe-lamps --isolate --dpi 300 -o lamps.png  # alone, cropped
+uv run x2cad sections list name.hgl                    # id, line, bytes, pens and ink bounds of each section
+uv run x2cad sections show name.hgl -s fe-lamps         # the section's HPGL
+uv run --extra preview x2cad sections render name.hgl -s fe-lamps -o lamps.png             # over the faded page
+uv run --extra preview x2cad sections render name.hgl -s fe-lamps --isolate --dpi 300 -o lamps.png  # alone, cropped
 ```
 
 - **Find the part to fix.** Compare a region of the grid preview with the ink bounds in `sections list`. Then render the section to confirm that it is the one that draws there.

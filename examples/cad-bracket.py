@@ -2,13 +2,13 @@
 
 The model is built with build123d. The cad module projects it with the OpenCascade
 kernel's hidden-line removal, and the drafting module adds dimensions and the sheet.
-Run: uv run --extra preview --extra cad svg2hpgl draw examples/cad-bracket.py
+Run: uv run --extra preview --extra cad x2cad draw examples/cad-bracket.py
 """
 
 from build123d import Align, Box, Cylinder, Plane, Polygon, Pos, Rot, extrude
 
-from svg2hpgl import Plot, cad
-from svg2hpgl import drafting as d
+from x2cad import Plot, cad
+from x2cad import drafting as d
 
 # The model in millimeters: X to the right, Y to the back, Z up.
 MIN = (Align.CENTER, Align.CENTER, Align.MIN)
@@ -106,7 +106,7 @@ d.title_block(
         "MATERIAL": "EN-GJL-250",
         "SHEET": "1 OF 1",
         "DATE": "2026-12-15",
-        "DRAWN": "SVG2HPGL",
+        "DRAWN": "X2CAD",
         "UNITS": "MM",
     },
     subtitle="3D MODEL: BUILD123D. VIEWS: OPENCASCADE HIDDEN-LINE REMOVAL",

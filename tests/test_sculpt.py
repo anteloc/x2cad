@@ -5,9 +5,9 @@ import pytest
 np = pytest.importorskip("numpy")
 pytest.importorskip("contourpy")
 
-from svg2hpgl import ConversionError, Plot
-from svg2hpgl import sculpt as s
-from svg2hpgl.hpgl import read_hpgl
+from x2cad import ConversionError, Plot
+from x2cad import sculpt as s
+from x2cad.hpgl import read_hpgl
 
 
 def field(shape, *points):

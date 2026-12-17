@@ -20,19 +20,19 @@ jobs:
       - run: uv build
       - name: Install and exercise the wheel in a clean environment
         run: |
-          uv venv /tmp/svg2hpgl-wheel --python 3.13
-          uv pip install --python /tmp/svg2hpgl-wheel/bin/python dist/*.whl
+          uv venv /tmp/x2cad-wheel --python 3.13
+          uv pip install --python /tmp/x2cad-wheel/bin/python dist/*.whl
           cd /tmp
-          /tmp/svg2hpgl-wheel/bin/svg2hpgl to-hpgl "$GITHUB_WORKSPACE/examples/line-art.svg" -o plot.hgl
-          /tmp/svg2hpgl-wheel/bin/svg2hpgl to-svg plot.hgl -o plot.svg
+          /tmp/x2cad-wheel/bin/x2cad to-hpgl "$GITHUB_WORKSPACE/examples/line-art.svg" -o plot.hgl
+          /tmp/x2cad-wheel/bin/x2cad to-svg plot.hgl -o plot.svg
       - name: Check standalone DXF conversion without previews
         run: |
-          uv venv /tmp/svg2hpgl-dxf --python 3.13
+          uv venv /tmp/x2cad-dxf --python 3.13
           wheel=$(echo dist/*.whl)
-          uv pip install --python /tmp/svg2hpgl-dxf/bin/python "$wheel[dxf]"
+          uv pip install --python /tmp/x2cad-dxf/bin/python "$wheel[dxf]"
           cd /tmp
-          /tmp/svg2hpgl-dxf/bin/svg2hpgl to-hpgl "$GITHUB_WORKSPACE/examples/plate.dxf" --dxf-units mm -o plate.hgl
-          /tmp/svg2hpgl-dxf/bin/svg2hpgl to-dxf plate.hgl -o plate.dxf
+          /tmp/x2cad-dxf/bin/x2cad to-hpgl "$GITHUB_WORKSPACE/examples/plate.dxf" --dxf-units mm -o plate.hgl
+          /tmp/x2cad-dxf/bin/x2cad to-dxf plate.hgl -o plate.dxf
 
   preview:
     runs-on: ubuntu-24.04
@@ -48,8 +48,8 @@ jobs:
       - run: uv sync --locked --extra preview
       - run: mkdir -p artifacts
       - run: uv run --no-sync pytest -m preview --basetemp=artifacts/pytest
-      - run: uv run --no-sync svg2hpgl compare examples/line-art.svg examples/line-art.hgl --output-dir artifacts/forward
-      - run: uv run --no-sync svg2hpgl compare examples/line-art.hgl examples/roundtrip.svg --page-size-mm 60 40 --output-dir artifacts/reverse
+      - run: uv run --no-sync x2cad compare examples/line-art.svg examples/line-art.hgl --output-dir artifacts/forward
+      - run: uv run --no-sync x2cad compare examples/line-art.hgl examples/roundtrip.svg --page-size-mm 60 40 --output-dir artifacts/reverse
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

@@ -1,5 +1,5 @@
 [project]
-name = "svg2hpgl"
+name = "x2cad"
 version = "0.1.0"
 description = "Convert SVG and DXF drawings to and from HP-GL/2 plotter graphics"
 readme = "README.md"
@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.scripts]
-svg2hpgl = "svg2hpgl:main"
+x2cad = "x2cad:main"
 
 [project.optional-dependencies]
 dxf = [

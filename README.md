@@ -1,4 +1,4 @@
-# svg2hpgl
+# x2cad
 
 Convert SVG and [DXF drawings](docs/dxf.md) to and from raw HP-GL/2 at their
 original physical scale. Optional PNG previews let you inspect all three
@@ -25,18 +25,18 @@ Use Python 3.13 or later. Run these commands from the checkout.
 
 ```sh
 uv sync
-uv run svg2hpgl --help
+uv run x2cad --help
 ```
 
-Alternatively, install the package with `pip install .` and use `svg2hpgl` directly.
+Alternatively, install the package with `pip install .` and use `x2cad` directly.
 
 ## Convert
 
 ```sh
-uv run svg2hpgl to-hpgl examples/line-art.svg -o drawing.hgl
-uv run svg2hpgl to-svg drawing.hgl -o drawing.svg
-uv run svg2hpgl to-svg drawing.hgl -o page.svg --page-size-mm 60 40
-uv run svg2hpgl to-svg examples/alpine-lake.hgl -o lake.svg --page-size-mm 100 60
+uv run x2cad to-hpgl examples/line-art.svg -o drawing.hgl
+uv run x2cad to-svg drawing.hgl -o drawing.svg
+uv run x2cad to-svg drawing.hgl -o page.svg --page-size-mm 60 40
+uv run x2cad to-svg examples/alpine-lake.hgl -o lake.svg --page-size-mm 100 60
 ```
 
 Set the root SVG `width` and `height` to specify the physical plot size.
@@ -89,9 +89,9 @@ also includes the DXF dependencies. These commands use the OpenSCAD plate
 and HPGL bearing bracket included in the repository.
 
 ```sh
-uv run --extra dxf svg2hpgl to-hpgl examples/plate.dxf --dxf-units mm -o plate.hgl
-uv run --extra dxf svg2hpgl to-dxf examples/cad-bracket.hgl -o bracket.dxf
-uv run --extra preview svg2hpgl compare examples/plate.dxf plate.hgl --dxf-units mm --output-dir plate-check
+uv run --extra dxf x2cad to-hpgl examples/plate.dxf --dxf-units mm -o plate.hgl
+uv run --extra dxf x2cad to-dxf examples/cad-bracket.hgl -o bracket.dxf
+uv run --extra preview x2cad compare examples/plate.dxf plate.hgl --dxf-units mm --output-dir plate-check
 ```
 
 DXF input keeps its CAD origin, including negative coordinates. Supply
@@ -128,8 +128,8 @@ in a shape share its SVG `fill-rule`. The converter closes each boundary for
 filling, then plots the original strokes separately in document order.
 
 ```sh
-uv run svg2hpgl to-hpgl examples/record.svg -o solid.hgl
-uv run svg2hpgl to-hpgl examples/record.svg -o hatched.hgl --hatch-spacing-mm 0.3
+uv run x2cad to-hpgl examples/record.svg -o solid.hgl
+uv run x2cad to-hpgl examples/record.svg -o hatched.hgl --hatch-spacing-mm 0.3
 ```
 
 By default, filled shapes use native polygon mode (`PM0`, `PM1`, `PM2`) with
@@ -168,7 +168,7 @@ to ISO 128-2 dash patterns with native `LT`, and `plot.spline(points)` draws a s
 curve through points as native Béziers.
 
 ```python
-from svg2hpgl import Plot
+from x2cad import Plot
 
 plot = Plot(120, 80)
 plot.comment("Red hatched roof")
@@ -188,7 +188,7 @@ by lines, overlapping text, crossing leaders or dimension lines, and text under
 errors print a normal traceback. Previews need the preview extra but not Cairo.
 
 ```sh
-uv run --extra preview svg2hpgl draw examples/house.py
+uv run --extra preview x2cad draw examples/house.py
 ```
 
 ![The house example over its millimeter grid](examples/house-grid.png)
@@ -207,12 +207,12 @@ one or more sections of any HPGL file. `-s` selects by id, by index or by part
 of a title:
 
 ```sh
-uv run svg2hpgl sections list examples/porsche911.hgl            # ids, pens and ink bounds
-uv run svg2hpgl sections show examples/porsche911.hgl -s bb-valves
-uv run --extra preview svg2hpgl sections render examples/porsche911.hgl -s "Section B-B" -o b-b.png
-uv run svg2hpgl sections extract examples/porsche911.hgl -s fe-details -o part.hgl
-uv run svg2hpgl sections replace examples/porsche911.hgl part.hgl -o fixed.hgl
-uv run svg2hpgl sections diff examples/porsche911.hgl fixed.hgl
+uv run x2cad sections list examples/porsche911.hgl            # ids, pens and ink bounds
+uv run x2cad sections show examples/porsche911.hgl -s bb-valves
+uv run --extra preview x2cad sections render examples/porsche911.hgl -s "Section B-B" -o b-b.png
+uv run x2cad sections extract examples/porsche911.hgl -s fe-details -o part.hgl
+uv run x2cad sections replace examples/porsche911.hgl part.hgl -o fixed.hgl
+uv run x2cad sections diff examples/porsche911.hgl fixed.hgl
 ```
 
 `render` draws the selection over the faded page, or alone with `--isolate`.
@@ -231,8 +231,8 @@ millimeters, center lines, section planes, details, balloons and simplified
 springs, threads and bearings. Labels can use the Roman-8 symbols Ø ± °.
 
 ```python
-from svg2hpgl import Plot
-from svg2hpgl import drafting as d
+from x2cad import Plot
+from x2cad import drafting as d
 
 plot = Plot(420, 297)
 d.pens(plot, 0.5)
@@ -250,14 +250,14 @@ and drafting practice for agents.
 
 ### Views from 3D models
 
-With the `cad` extra, `svg2hpgl.cad` draws a [build123d](https://build123d.readthedocs.io)
+With the `cad` extra, `x2cad.cad` draws a [build123d](https://build123d.readthedocs.io)
 solid model on a drafting view. The views are exact projections with hidden lines from the
 OpenCascade kernel, and sections hatch each part's cut faces. Dimensions take
 model points through `cad.project`, so every view and value agrees with the model.
 
 ```python
 from build123d import Box, Cylinder
-from svg2hpgl import cad
+from x2cad import cad
 
 part = Box(120, 80, 12) - Cylinder(5, 20)
 cad.view(front, part, "front")  # Visible edges thick, hidden edges dashed
@@ -266,7 +266,7 @@ front.linear(cad.project((-60, 0, 0)), cad.project((60, 0, 0)), -12, axis="x")
 ```
 
 ```sh
-uv run --extra preview --extra cad svg2hpgl draw examples/cad-bracket.py
+uv run --extra preview --extra cad x2cad draw examples/cad-bracket.py
 ```
 
 ![A bearing bracket in front, top, section and isometric views from one 3D model](examples/cad-bracket.png)
@@ -283,7 +283,7 @@ cad modules existed, the same sheet read as an illustration:
 | ![The first 911 sheet: grey solid internals, hand-made dimensions and tables](examples/porsche911-v1.png) | ![The 911 sheet redrawn with the drafting and cad modules](examples/porsche911.png) |
 
 ```sh
-uv run --extra preview --extra sculpt --extra cad svg2hpgl draw examples/porsche911.py
+uv run --extra preview --extra sculpt --extra cad x2cad draw examples/porsche911.py
 ```
 
 The redraw changed several things:
@@ -304,8 +304,8 @@ blend them like clay, and `pull` and `wobble` warp them. `outline`, `hatch` and
 `contours` ink them on an ordinary `Plot`. Install it with the `sculpt` extra.
 
 ```python
-from svg2hpgl import Plot
-from svg2hpgl import sculpt as s
+from x2cad import Plot
+from x2cad import sculpt as s
 
 plot = Plot(120, 160)
 finger = s.stroke([(45, 86), (42, 100), (40.5, 110), (39.5, 118)], [10, 9, 8.2, 7.6])
@@ -315,7 +315,7 @@ s.hatch(plot, hand, 1.2, 35)
 ```
 
 ```sh
-uv run --extra preview --extra sculpt svg2hpgl draw examples/sculpt-hands.py
+uv run --extra preview --extra sculpt x2cad draw examples/sculpt-hands.py
 ```
 
 ![A hand deformed from an ellipse next to one built from strokes](examples/sculpt-hands.png)
@@ -349,10 +349,10 @@ Use `render` for one PNG or `compare` to pair HPGL with SVG or DXF.
 Put the original file first.
 
 ```sh
-uv run --extra preview svg2hpgl render examples/line-art.svg -o before.png
-uv run --extra preview svg2hpgl render examples/line-art.hgl -o after.png --page-size-mm 60 40
-uv run --extra preview svg2hpgl compare examples/line-art.svg examples/line-art.hgl --output-dir comparison
-uv run --extra preview svg2hpgl compare examples/line-art.hgl examples/roundtrip.svg --page-size-mm 60 40 --output-dir reverse-comparison
+uv run --extra preview x2cad render examples/line-art.svg -o before.png
+uv run --extra preview x2cad render examples/line-art.hgl -o after.png --page-size-mm 60 40
+uv run --extra preview x2cad compare examples/line-art.svg examples/line-art.hgl --output-dir comparison
+uv run --extra preview x2cad compare examples/line-art.hgl examples/roundtrip.svg --page-size-mm 60 40 --output-dir reverse-comparison
 ```
 
 Previews default to 300 DPI. Use `--dpi` to change resolution and `--grid-mm 10`
@@ -384,7 +384,7 @@ separately. For pages above 64 million pixels, lower the DPI.
 
 ```python
 from pathlib import Path
-from svg2hpgl import compare_files, hpgl_to_svg, render_hpgl, svg_to_hpgl
+from x2cad import compare_files, hpgl_to_svg, render_hpgl, svg_to_hpgl
 
 source = Path("examples/line-art.svg")
 hpgl = svg_to_hpgl(source.read_text(encoding="utf-8"))

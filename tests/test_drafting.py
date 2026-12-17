@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from svg2hpgl import ConversionError, Plot
-from svg2hpgl import drafting as d
-from svg2hpgl.geometry import Drawing, Frame, Trace, segments_cross
-from svg2hpgl.hpgl import ENCODING, commands, read_hpgl
+from x2cad import ConversionError, Plot
+from x2cad import drafting as d
+from x2cad.geometry import Drawing, Frame, Trace, segments_cross
+from x2cad.hpgl import ENCODING, commands, read_hpgl
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
 

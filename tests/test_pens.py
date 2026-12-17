@@ -3,7 +3,7 @@ from xml.etree import ElementTree as ET
 import pytest
 from conftest import svg_document
 
-from svg2hpgl import ConversionError, hpgl_to_svg, svg_to_hpgl
+from x2cad import ConversionError, hpgl_to_svg, svg_to_hpgl
 
 
 def paths(data):

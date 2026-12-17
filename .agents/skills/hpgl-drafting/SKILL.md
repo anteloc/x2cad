@@ -1,6 +1,6 @@
 ---
 name: hpgl-drafting
-description: 'Make engineering and technical drawings (mechanical parts, assemblies, general arrangements, schematics) as HP-GL/2 with the svg2hpgl drafting module on a Plot: ISO 5457 sheets with grid zones, ISO 7200 title blocks, parts lists, views at a scale, ISO 129 dimensions (linear, chain, baseline, radius, diameter, angular), leaders, center lines and marks, section planes, detail circles, balloons whose leaders never cross, body grids, and simplified springs, threads, bearings and break lines. With the cad extra, project exact views with hidden lines, hatched sections and isometric views from build123d 3D models. Use when asked for a mechanical, engineering or technical drawing, a blueprint-style sheet, dimensions on a drawing, or drawings of a 3D model.'
+description: 'Make engineering and technical drawings (mechanical parts, assemblies, general arrangements, schematics) as HP-GL/2 with the x2cad drafting module on a Plot: ISO 5457 sheets with grid zones, ISO 7200 title blocks, parts lists, views at a scale, ISO 129 dimensions (linear, chain, baseline, radius, diameter, angular), leaders, center lines and marks, section planes, detail circles, balloons whose leaders never cross, body grids, and simplified springs, threads, bearings and break lines. With the cad extra, project exact views with hidden lines, hatched sections and isometric views from build123d 3D models. Use when asked for a mechanical, engineering or technical drawing, a blueprint-style sheet, dimensions on a drawing, or drawings of a 3D model.'
 ---
 
 # Engineering drawings with the drafting module
@@ -8,8 +8,8 @@ description: 'Make engineering and technical drawings (mechanical parts, assembl
 Write a Python drawing script as in the [hpgl-dsl skill](../hpgl-dsl/SKILL.md), which covers the `draw` loop, `Plot` and its line types. Then add the drafting module, which puts ISO drawing conventions on the same `Plot`:
 
 ```python
-from svg2hpgl import Plot
-from svg2hpgl import drafting as d
+from x2cad import Plot
+from x2cad import drafting as d
 
 plot = Plot(420, 297)  # A3 landscape
 d.pens(plot, 0.5)  # Pen 1 thick 0.5 mm (d.THICK); pen 2 thin 0.25 mm (d.THIN)
@@ -18,7 +18,7 @@ front = d.View(plot, origin=(50, 215), scale=1)  # Model (0, 0) at sheet (50, 21
 front.linear((0, -8), (240, -13), -41, axis="x")  # Writes 240, the model distance
 ```
 
-Run `uv run --extra preview svg2hpgl draw name.py`. Check the previews, and fix the summary's drawing warnings: text crossed by lines, overlapping text, crossing leaders or dimension lines, and text under 1.8 mm. See the [hpgl-dsl skill](../hpgl-dsl/SKILL.md#the-loop). [examples/drafting.py](../../../examples/drafting.py) is a complete A3 assembly drawing with a front view, a section, a detail, a parts list and a title block. See [its preview](../../../examples/drafting.png).
+Run `uv run --extra preview x2cad draw name.py`. Check the previews, and fix the summary's drawing warnings: text crossed by lines, overlapping text, crossing leaders or dimension lines, and text under 1.8 mm. See the [hpgl-dsl skill](../hpgl-dsl/SKILL.md#the-loop). [examples/drafting.py](../../../examples/drafting.py) is a complete A3 assembly drawing with a front view, a section, a detail, a parts list and a title block. See [its preview](../../../examples/drafting.png).
 
 ## Units and conventions of the API
 
@@ -104,11 +104,11 @@ Run `uv run --extra preview svg2hpgl draw name.py`. Check the previews, and fix 
 
 ## Views from 3D models (cad extra)
 
-Model the part as a solid with [build123d](https://build123d.readthedocs.io), then draw any view of it on a drafting `View`. The OpenCascade kernel removes hidden lines. Run scripts with `uv run --extra preview --extra cad svg2hpgl draw name.py`. [examples/cad-bracket.py](../../../examples/cad-bracket.py) draws a bracket in front, top, section and isometric views from one model ([preview](../../../examples/cad-bracket.png)).
+Model the part as a solid with [build123d](https://build123d.readthedocs.io), then draw any view of it on a drafting `View`. The OpenCascade kernel removes hidden lines. Run scripts with `uv run --extra preview --extra cad x2cad draw name.py`. [examples/cad-bracket.py](../../../examples/cad-bracket.py) draws a bracket in front, top, section and isometric views from one model ([preview](../../../examples/cad-bracket.png)).
 
 ```python
 from build123d import Align, Box, Cylinder, Plane, Polygon, Pos, Rot, extrude
-from svg2hpgl import cad
+from x2cad import cad
 
 MIN = (Align.CENTER, Align.CENTER, Align.MIN)  # Centered in X and Y, standing on Z = 0.
 part = Box(120, 80, 12, align=MIN)  # Sizes along X, Y, Z.

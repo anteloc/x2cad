@@ -2,13 +2,13 @@
 
 A: one ellipse shaped only by pulls (out) and pushes (in).
 B: a palm, finger strokes through joint points and a forearm, blended with smooth unions.
-Run: uv run --extra preview --extra sculpt svg2hpgl draw examples/sculpt-hands.py
+Run: uv run --extra preview --extra sculpt x2cad draw examples/sculpt-hands.py
 """
 
 import math
 
-from svg2hpgl import Plot
-from svg2hpgl import sculpt as s
+from x2cad import Plot
+from x2cad import sculpt as s
 
 plot = Plot(240, 175)
 

@@ -4,7 +4,7 @@ A compact BBQ of 3 mm steel with two grids, one above the other. Each grid rests
 slides out sideways like an oven rack, so the lower one is reachable without taking anything
 apart. Views are projected with hidden-line removal, and the dimensions come from the model's own
 points, so they agree with every view.
-Run: uv run --extra preview --extra cad svg2hpgl draw examples/bbq-double.py
+Run: uv run --extra preview --extra cad x2cad draw examples/bbq-double.py
 """
 
 import sys
@@ -33,8 +33,8 @@ from bbq_model import (
 )
 from build123d import Compound
 
-from svg2hpgl import Plot, cad
-from svg2hpgl import drafting as d
+from x2cad import Plot, cad
+from x2cad import drafting as d
 
 built = parts()
 PARTS = [(Compound(shapes), None) for shapes in built.values()]  # 3 mm cuts are not hatched.
@@ -157,7 +157,7 @@ block = d.title_block(
         "SHEET": "1 OF 3",
         "REVISION": "B",
         "DATE": "2026-12-16",
-        "DRAWN": "SVG2HPGL",
+        "DRAWN": "X2CAD",
         "UNITS": "MM",
     },
     subtitle="ASSEMBLY: 480 X 640 X 450 MM, TWO SLIDING GRIDS, 3 MM STEEL",

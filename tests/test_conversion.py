@@ -3,7 +3,7 @@ from xml.etree import ElementTree as ET
 import pytest
 from conftest import svg_document
 
-from svg2hpgl import ConversionError, UnsupportedFeatureError, hpgl_to_svg, svg_to_hpgl
+from x2cad import ConversionError, UnsupportedFeatureError, hpgl_to_svg, svg_to_hpgl
 
 
 def test_svg_line_has_independently_calculated_hpgl_coordinates(fixtures):

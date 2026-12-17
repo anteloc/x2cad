@@ -3,8 +3,8 @@ from xml.etree import ElementTree as ET
 import pytest
 from conftest import svg_document
 
-from svg2hpgl import ConversionError, hpgl_to_svg, svg_to_hpgl
-from svg2hpgl.hpgl import read_hpgl
+from x2cad import ConversionError, hpgl_to_svg, svg_to_hpgl
+from x2cad.hpgl import read_hpgl
 
 
 @pytest.mark.parametrize("rule,command", [("evenodd", b"FP0;"), ("nonzero", b"FP1;")])

@@ -4,7 +4,7 @@ from io import BytesIO, StringIO
 
 import pytest
 
-from svg2hpgl import (
+from x2cad import (
     ConversionError,
     UnsupportedFeatureError,
     compare_files,
@@ -12,7 +12,7 @@ from svg2hpgl import (
     hpgl_to_dxf,
     render_dxf,
 )
-from svg2hpgl.cli import main
+from x2cad.cli import main
 
 pytestmark = pytest.mark.preview
 ezdxf = pytest.importorskip("ezdxf")
@@ -37,7 +37,7 @@ def profile(offset=0, units=4):
 
 
 def test_dxf_preview_uses_frontend_and_preserves_size_colors_holes(monkeypatch):
-    from svg2hpgl import dxf
+    from x2cad import dxf
 
     def forbidden(*args, **kwargs):
         pytest.fail("conversion geometry used to preview DXF")

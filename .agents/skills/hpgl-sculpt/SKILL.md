@@ -1,6 +1,6 @@
 ---
 name: hpgl-sculpt
-description: 'Draw organic, irregular or artistic shapes (hands, figures, animals, trees, leaves, clouds, landscapes) as HP-GL/2 by writing Python with the svg2hpgl sculpt DSL: signed distance field shapes built from strokes and blobs, blended with smooth unions, warped with pull and wobble, and rendered as outlines, hatching or engraved contour lines on a Plot. Use when asked to draw, sketch or illustrate something that is not geometric or technical as HPGL or for a pen plotter. For exact geometry (plans, technical drawings, diagrams) use the hpgl-dsl skill instead.'
+description: 'Draw organic, irregular or artistic shapes (hands, figures, animals, trees, leaves, clouds, landscapes) as HP-GL/2 by writing Python with the x2cad sculpt DSL: signed distance field shapes built from strokes and blobs, blended with smooth unions, warped with pull and wobble, and rendered as outlines, hatching or engraved contour lines on a Plot. Use when asked to draw, sketch or illustrate something that is not geometric or technical as HPGL or for a pen plotter. For exact geometry (plans, technical drawings, diagrams) use the hpgl-dsl skill instead.'
 ---
 
 # Sculpt organic shapes into HP-GL/2
@@ -12,7 +12,7 @@ Use **hpgl-dsl** for anything exact, such as dimensions, straight walls or label
 ## The loop
 
 ```sh
-uv run --extra preview --extra sculpt svg2hpgl draw name.py
+uv run --extra preview --extra sculpt x2cad draw name.py
 ```
 View `name.png` and `name-grid.png`, fix the script and run it again. The grid labels page millimeters with Y up, which is the same coordinate system as the shapes.
 
@@ -29,7 +29,7 @@ Give each part its own `plot.comment(..., id="part")`. You can then render one p
 5. **Character.** `.pull(at, by, radius)` drags the material at `at` by the vector `by`, fading out over `radius`: point it outward for a bulge, inward for a dent. Keep `|by|` well under `radius`, or the field folds into stray islands. `.wobble(amount, size, seed)` makes edges hand-made; 1–2 mm over a size of 8–15 works for foliage and terrain.
 6. **Occlusion.** A plotter draws every line. To show one shape in front of another, draw the back shape minus the front one: `back - front.grow(0.8)` leaves a small ink gap.
 
-## API (`from svg2hpgl import sculpt as s`)
+## API (`from x2cad import sculpt as s`)
 
 | Call | Makes |
 | --- | --- |
@@ -52,8 +52,8 @@ Outlines are traced from a 0.25 mm grid, so curves become dense polylines. Shape
 ## Example
 
 ```python
-from svg2hpgl import Plot
-from svg2hpgl import sculpt as s
+from x2cad import Plot
+from x2cad import sculpt as s
 
 plot = Plot(120, 160)
 palm = s.box((60, 66), (46, 50), round=16)

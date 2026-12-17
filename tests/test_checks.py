@@ -1,5 +1,5 @@
-from svg2hpgl import Plot
-from svg2hpgl import drafting as d
+from x2cad import Plot
+from x2cad import drafting as d
 
 
 def warnings(plot: Plot) -> list[str]:

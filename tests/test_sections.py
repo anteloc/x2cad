@@ -4,10 +4,10 @@ from pathlib import Path
 import pytest
 from conftest import run
 
-from svg2hpgl import ConversionError, Plot
-from svg2hpgl.cli import main
-from svg2hpgl.hpgl import interpret, read_hpgl
-from svg2hpgl.sections import Program, diff, implicit_id
+from x2cad import ConversionError, Plot
+from x2cad.cli import main
+from x2cad.hpgl import interpret, read_hpgl
+from x2cad.sections import Program, diff, implicit_id
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
 COMMENTED = [p for p in sorted(EXAMPLES.glob("*.hgl")) if b'CO "' in p.read_bytes()]
@@ -260,7 +260,7 @@ def test_draw_reports_which_sections_a_redraw_changed(tmp_path):
 
     def draw(right):
         script.write_text(
-            "from svg2hpgl import Plot\nplot = Plot(40, 20)\n"
+            "from x2cad import Plot\nplot = Plot(40, 20)\n"
             f"plot.comment('Line', id='line')\nplot.line((5, 5), ({right}, 5))\n"
             "plot.comment('Dot')\nplot.circle((20, 15), 2)\n"
         )

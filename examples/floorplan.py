@@ -1,12 +1,12 @@
 """Architectural floor plan of a duplex apartment, level 1, at 1:50 on an A3 sheet.
 
-Run: uv run --extra preview svg2hpgl draw examples/floorplan.py
+Run: uv run --extra preview x2cad draw examples/floorplan.py
 Plan geometry is in meters from the outer south-west corner of the building, Y north.
 """
 
 import math
 
-from svg2hpgl import Plot
+from x2cad import Plot
 
 plot = Plot(420, 297)  # A3 landscape, mm
 

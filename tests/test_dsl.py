@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 from conftest import run
 
-from svg2hpgl import ConversionError, Plot
-from svg2hpgl.geometry import Fill, Pen, Trace
-from svg2hpgl.hpgl import read_hpgl
+from x2cad import ConversionError, Plot
+from x2cad.geometry import Fill, Pen, Trace
+from x2cad.hpgl import read_hpgl
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
 HEADER, FOOTER = "IN;SP1;PA;", "PU;SP0;\n"
@@ -199,7 +199,7 @@ def test_summary_reports_bounds_and_ink_outside_the_page():
 
 def test_draw_reports_script_errors_with_a_traceback(tmp_path):
     script = tmp_path / "broken.py"
-    script.write_text("from svg2hpgl import Plot\nplot = Plot(20, 10)\nplot.circle((5, 5), -1)\n")
+    script.write_text("from x2cad import Plot\nplot = Plot(20, 10)\nplot.circle((5, 5), -1)\n")
     result = run("draw", script)
     assert result.returncode == 1
     assert "Traceback" in result.stderr
@@ -233,7 +233,7 @@ def test_draw_writes_hpgl_previews_and_summary(tmp_path):
 
 @pytest.mark.preview
 def test_comments_do_not_change_the_preview():
-    from svg2hpgl import render_hpgl
+    from x2cad import render_hpgl
 
     plain, commented = Plot(20, 10), Plot(20, 10)
     commented.comment("Line across the page")
@@ -245,7 +245,7 @@ def test_comments_do_not_change_the_preview():
 @pytest.mark.preview
 def test_grid_lines_lie_under_the_ink_at_their_millimeter_positions():
     Image = pytest.importorskip("PIL.Image")
-    from svg2hpgl import render_hpgl
+    from x2cad import render_hpgl
 
     plot = Plot(20, 10)
     plot.line((2, 5), (18, 5))
