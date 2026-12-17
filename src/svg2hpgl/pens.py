@@ -100,7 +100,7 @@ class PenWriter:
             if pen.index is None and pen.rgb not in self.indices:
                 index = next(free, None)
                 if index is None:
-                    raise UnsupportedFeatureError("Too many SVG colors for 255 plotter pens")
+                    raise UnsupportedFeatureError("Too many colors for 255 plotter pens")
                 self.indices[pen.rgb] = index
         self.size = 1 << max(reserved | set(self.indices.values())).bit_length()
         self.colors = {1: BLACK}

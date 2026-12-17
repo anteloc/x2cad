@@ -190,3 +190,53 @@ def test_tilted_extrusion_and_wide_paths_rejected():
     doc.modelspace().add_lwpolyline([(0, 0), (1, 1)], dxfattribs={"const_width": 1})
     with pytest.raises(UnsupportedFeatureError, match="width"):
         dxf_to_hpgl(encode(doc))
+
+
+def test_color_weights_and_visibility_are_resolved_in_plot_order():
+    doc = ezdxf.new(units=1)
+    doc.layers.add("Profile", color=1, lineweight=50)
+    doc.layers.add("Hidden").off()
+    doc.layers.add("Cold").freeze()
+    doc.layers.add("NoPlot").dxf.plot = 0
+    m = doc.modelspace()
+    for layer in ("Hidden", "Cold", "NoPlot"):
+        m.add_text("excluded", dxfattribs={"layer": layer})
+    m.add_line((0, 0), (0, 1), dxfattribs={"invisible": 1})
+    m.add_line((0, 1), (1, 1), dxfattribs={"layer": "Profile"})
+    m.add_line(
+        (1, 1), (2, 2), dxfattribs={"layer": "Profile", "color": 5, "lineweight": 13}
+    ).rgb = (23, 77, 124)
+    m.add_line((2, 2), (3, 3), dxfattribs={"color": 7})
+    lines = read_hpgl(dxf_to_hpgl(encode(doc))).items
+    assert [t.pen.rgb for t in lines] == [(255, 0, 0), (23, 77, 124), (0, 0, 0)]
+    assert [t.pen.width for t in lines] == [0.5, 0.13, 0.25]
+    assert read_hpgl(dxf_to_hpgl(MINIMAL, dxf_units="mm")).items[0].pen.rgb == (0, 0, 0)
+
+
+def test_pen_layer_ids_round_trip_color_changes_and_standard_widths():
+    data = b"SP5;PW0.18;PU40,40;PD80,40;PU;PC5,34,56,78;PW0.7;PU80,80;PD40,80;PU;SP2;PD40,200;"
+    exported = hpgl_to_dxf(data)
+    lines = list(decode(exported).modelspace())
+    assert [e.dxf.layer for e in lines] == ["PEN_005", "PEN_005", "PEN_002"]
+    assert [e.rgb for e in lines] == [(0, 0, 255), (34, 56, 78), (255, 0, 0)]
+    assert [e.dxf.lineweight for e in lines] == [18, 70, 70]
+    assert read_hpgl(dxf_to_hpgl(exported)).items == read_hpgl(data).items
+
+
+def test_nonstandard_width_is_reported_once_and_rounded():
+    with pytest.warns(UserWarning, match="0.47.*0.5") as caught:
+        doc = decode(hpgl_to_dxf(b"SP1;PW.47;PD40,40;PU;PD80,80;"))
+    assert len(caught) == 1
+    assert [e.dxf.lineweight for e in doc.modelspace()] == [50, 50]
+
+
+def test_transparent_and_patterned_strokes_rejected():
+    doc = ezdxf.new(units=4, setup=True)
+    line = doc.modelspace().add_line((1, 2), (10, 20))
+    line.transparency = 0.4
+    with pytest.raises(UnsupportedFeatureError, match="transparency"):
+        dxf_to_hpgl(encode(doc))
+    line.transparency = 0
+    line.dxf.linetype = "DASHED"
+    with pytest.raises(UnsupportedFeatureError, match="linetype"):
+        dxf_to_hpgl(encode(doc))

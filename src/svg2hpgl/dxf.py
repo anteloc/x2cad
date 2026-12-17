@@ -1,6 +1,8 @@
 """Optional ASCII DXF support. All drawing coordinates are converted to mm."""
 
 import math
+import re
+import warnings
 from io import StringIO
 from itertools import pairwise
 
@@ -12,7 +14,10 @@ from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing, Frame, Pen, Trace, 
 try:
     import ezdxf
     from ezdxf import units
+    from ezdxf.addons import acadctb
+    from ezdxf.addons.drawing import RenderContext
     from ezdxf.filemanagement import dxf_stream_info
+    from ezdxf.lldxf.const import VALID_DXF_LINEWEIGHTS
 except ImportError as exc:
     raise ConversionError("Install DXF support: pip install 'svg2hpgl[dxf]'") from exc
 
@@ -134,10 +139,39 @@ def _strokes(points, pen, page):
         yield Trace(tuple(active), pen)
 
 
+def plot_context(doc):
+    # Minimal R12 files can name undeclared layers. Their default ACI 7 is black on paper.
+    for entity in doc.modelspace():
+        layer = getattr(entity.dxf, "layer", "0")
+        if layer not in doc.layers:
+            doc.layers.add(layer)
+    ctx = RenderContext(doc, ctb=acadctb.new_ctb(), export_mode=True)
+    ctx.current_layout_properties.set_colors("#ffffff", "#000000")
+    return ctx
+
+
+def _visible(entities, ctx):
+    for entity in entities:
+        if not isinstance(entity, ezdxf.entities.DXFGraphic):
+            unsupported(entity, "unknown graphical entity")
+        layer = ctx.layers.get(ctx.resolve_layer(entity).lower())
+        if (layer and not layer.is_visible) or not ctx.resolve_visible(entity):
+            continue
+        props = ctx.resolve_all(entity)
+        if len(props.color) == 9 and props.color[7:] != "ff":
+            unsupported(entity, "partial transparency")
+        if props.linetype_name != "CONTINUOUS":
+            unsupported(entity, f"linetype {props.linetype_name}")
+        match = re.fullmatch(r"PEN_(\d{3})", props.layer)
+        index = int(match[1]) if match and 1 <= int(match[1]) <= 255 else None
+        rgb = tuple(bytes.fromhex(props.color[1:7]))
+        yield entity, Pen(rgb, props.lineweight, index)
+
+
 def read_dxf(data: bytes, dxf_units: str | None = None, page: Frame | None = None) -> Drawing:
     doc, scale = load_dxf(data, dxf_units)
     items = []
-    for entity in doc.modelspace():
+    for entity, pen in _visible(doc.modelspace(), plot_context(doc)):
         try:
             points = [(p.x * scale, p.y * scale) for p in _vertices(entity, TOLERANCE_MM / scale)]
         except ConversionError:
@@ -148,22 +182,35 @@ def read_dxf(data: bytes, dxf_units: str | None = None, page: Frame | None = Non
             raise ConversionError("Invalid DXF path with fewer than two vertices")
         for point in points:
             check_point(point)
-        items.extend(_strokes(points, Pen(), page))
+        items.extend(_strokes(points, pen, page))
     return Drawing(items, page).require_ink()
 
 
 def write_dxf(drawing: Drawing) -> bytes:
     doc = ezdxf.new("R2010", units=units.MM)
     model = doc.modelspace()
+    rounded = {}
     for item in drawing.items:
+        pen = item.pen
+        layer = f"PEN_{pen.index or 1:03d}"
+        if layer not in doc.layers:
+            doc.layers.add(layer).rgb = pen.rgb
+        attrs = {"layer": layer, "true_color": ezdxf.colors.rgb2int(pen.rgb)}
         if not isinstance(item, Trace) or len(item.points) < 2:
             raise UnsupportedFeatureError("Cannot export DXF areas or dots")
         points = item.points
+        weight = min(VALID_DXF_LINEWEIGHTS[1:], key=lambda w: abs(w - 100 * pen.width))
+        if not math.isclose(weight / 100, pen.width):
+            rounded[pen.width] = weight / 100
+        attrs["lineweight"] = weight
         if len(points) == 2:
-            model.add_line(*points)
+            model.add_line(*points, dxfattribs=attrs)
         else:
             closed = points[0] == points[-1]
-            model.add_lwpolyline(points[:-1] if closed else points, close=closed)
+            model.add_lwpolyline(points[:-1] if closed else points, close=closed, dxfattribs=attrs)
+    if rounded:
+        detail = ", ".join(f"{old:g} → {new:g}" for old, new in sorted(rounded.items()))
+        warnings.warn(f"Rounded DXF lineweights (mm): {detail}", stacklevel=2)
     output = StringIO()
     doc.write(output)
     return output.getvalue().encode("utf-8")
