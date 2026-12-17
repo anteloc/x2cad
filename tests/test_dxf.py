@@ -240,3 +240,103 @@ def test_transparent_and_patterned_strokes_rejected():
     line.dxf.linetype = "DASHED"
     with pytest.raises(UnsupportedFeatureError, match="linetype"):
         dxf_to_hpgl(encode(doc))
+
+
+def test_block_transform_and_inheritance():
+    doc = ezdxf.new(units=4)
+    doc.layers.add("Part", color=1, lineweight=50)
+    b = doc.blocks.new("bolt", base_point=(1, 1))
+    b.add_line((1, 1), (3, 1), dxfattribs={"color": 0, "lineweight": -2})
+    b.add_line((2, 2), (4, 2))
+    doc.modelspace().add_blockref(
+        "bolt",
+        (10, 5),
+        dxfattribs={
+            "layer": "Part",
+            "color": 5,
+            "rotation": 90,
+            "xscale": 2,
+            "yscale": 2,
+            "lineweight": 18,
+        },
+    )
+    a, b = read_hpgl(dxf_to_hpgl(encode(doc))).items
+    assert a.points == ((10, 5), (10, 9)) and b.points == ((8, 7), (8, 11))
+    assert a.pen.rgb == (0, 0, 255) and a.pen.width == 0.18
+    assert b.pen.rgb == (255, 0, 0) and b.pen.width == 0.5
+
+
+@pytest.mark.parametrize("kind", ["nested", "array", "nonuniform", "missing"])
+def test_unsupported_block_refs_are_not_partially_exported(kind):
+    doc = ezdxf.new(units=4)
+    part = doc.blocks.new("Block")
+    part.add_line((0, 0), (2, 3))
+    if kind == "nested":
+        part.add_blockref("Block", (1, 2))
+    ref = doc.modelspace().add_blockref("Missing" if kind == "missing" else "Block", (1, 1))
+    if kind == "array":
+        ref.grid((2, 2), (10, 10))
+    if kind == "nonuniform":
+        ref.dxf.xscale = 2
+    with pytest.raises(UnsupportedFeatureError, match="INSERT"):
+        dxf_to_hpgl(encode(doc))
+
+
+def test_hatch_hole_and_circular_edge_are_preserved_and_clippable():
+    doc = ezdxf.new(units=4)
+    hatch = doc.modelspace().add_hatch(color=1)
+    hatch.paths.add_polyline_path([(0, 0), (10, 0), (10, 10), (0, 10)], is_closed=True)
+    hatch.paths.add_edge_path(flags=0).add_arc((5, 5), 2, 0, 360, ccw=False)
+    data = encode(doc)
+    plot = dxf_to_hpgl(data)
+    assert b"FP0;" in plot
+    (area,) = read_hpgl(plot).items
+    assert area.pen.rgb == (255, 0, 0) and len(area.contours) == 2
+    assert read_hpgl(dxf_to_hpgl(data, page_size_mm=(4, 4))).ink_frame().width == 4
+    lines = read_hpgl(dxf_to_hpgl(data, hatch_spacing_mm=1)).strokes
+    mid = sorted(sorted((a[0], b[0])) for a, b in lines if a[1] == b[1] == 5)
+    assert len(mid) == 2
+    assert mid[0] == pytest.approx((0, 3), abs=0.025)
+    assert mid[1] == pytest.approx((7, 10), abs=0.025)
+
+
+def test_hatch_bulge_and_solid_triangle():
+    doc = ezdxf.new(units=4)
+    hatch = doc.modelspace().add_hatch()
+    hatch.paths.add_polyline_path([(0, 0, 1), (10, 0, 0)], is_closed=True)
+    doc.modelspace().add_solid([(0, 0), (2, 2), (4, 0)])
+    a, b = read_hpgl(dxf_to_hpgl(encode(doc))).items
+    assert min(y for x, y in a.contours[0]) == pytest.approx(-5, abs=0.025)
+    assert set(b.contours[0]) == {(0, 0), (2, 2), (4, 0)}
+
+
+@pytest.mark.parametrize("command,loops", [(b"FP1;", 1), (b"FP0;", 2)])
+def test_hatch_export_resolves_nonzero_and_even_odd(command, loops):
+    plot = (
+        b"SP2;PU0,0;PM0;PD400,0,400,400,0,400;PM1;PU100,100;PD300,100,300,300,100,300;PM2;"
+        + command
+    )
+    data = hpgl_to_dxf(plot)
+    (hatch,) = decode(data).modelspace()
+    assert hatch.dxftype() == "HATCH" and hatch.dxf.solid_fill
+    assert len(hatch.paths) == loops
+    assert hatch.rgb == (255, 0, 0)
+    assert len(read_hpgl(dxf_to_hpgl(data)).items[0].contours) == loops
+
+
+def test_label_dots_and_dashes_survive_as_geometry():
+    data = hpgl_to_dxf(b"SP1;PW.5;PU40,40;PD;PU;PU80,80;LBBO\x03;PU40,400;LT2,2,1;PD440,400;")
+    model = decode(data).modelspace()
+    assert len(model.query("HATCH")) >= 2 and len(model.query("LINE")) == 5
+    output = read_hpgl(dxf_to_hpgl(data))
+    assert len(output.strokes) == 5
+    assert output.ink_frame().x == pytest.approx(0.75)
+
+
+def test_pattern_fill_rejected():
+    doc = ezdxf.new(units=4)
+    hatch = doc.modelspace().add_hatch()
+    hatch.set_pattern_fill("ANSI31")
+    hatch.paths.add_polyline_path([(0, 0), (4, 0), (4, 2)], is_closed=True)
+    with pytest.raises(UnsupportedFeatureError, match="HATCH.*pattern"):
+        dxf_to_hpgl(encode(doc))

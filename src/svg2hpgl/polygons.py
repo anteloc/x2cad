@@ -79,6 +79,23 @@ def _check_contours(fill):
             check_point(point)
 
 
+def solid_regions(fill: Fill):
+    """Resolve winding into distinct outer boundaries and their immediate holes."""
+    _check_contours(fill)
+    clip = pc.Pyclipper()
+    try:
+        clip.AddPaths(_integer(fill.contours), pc.PT_SUBJECT, True)
+        tree = clip.Execute2(pc.CT_UNION, _rule(fill), _rule(fill))
+    except pc.ClipperException as exc:
+        raise ConversionError("Invalid polygon during fill normalization") from exc
+    pending = list(tree.Childs)
+    while pending:
+        outer = pending.pop()
+        yield _physical([outer.Contour, *(hole.Contour for hole in outer.Childs)])
+        for hole in outer.Childs:
+            pending.extend(hole.Childs)
+
+
 def clipped_fill(fill, bounds):
     _check_contours(fill)
     if not bounds:

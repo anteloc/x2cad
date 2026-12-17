@@ -9,15 +9,19 @@ from itertools import pairwise
 from .coordinates import clip_segment
 from .curves import TOLERANCE_MM
 from .errors import ConversionError, UnsupportedFeatureError
-from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing, Frame, Pen, Trace, check_point
+from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing, Fill, Frame, Pen, Trace, check_point
+from .polygons import clipped_fill, solid_regions
 
 try:
     import ezdxf
     from ezdxf import units
     from ezdxf.addons import acadctb
     from ezdxf.addons.drawing import RenderContext
+    from ezdxf.entities import LWPolyline
+    from ezdxf.entities.boundary_paths import ArcEdge, LineEdge, PolylinePath
     from ezdxf.filemanagement import dxf_stream_info
     from ezdxf.lldxf.const import VALID_DXF_LINEWEIGHTS
+    from ezdxf.xclip import XClip
 except ImportError as exc:
     raise ConversionError("Install DXF support: pip install 'svg2hpgl[dxf]'") from exc
 
@@ -57,7 +61,7 @@ def load_dxf(data: bytes, dxf_units: str | None = None) -> tuple[ezdxf.document.
 
 def unsupported(entity, reason):
     raise UnsupportedFeatureError(
-        f"Unsupported DXF {entity.dxftype()} on layer {entity.dxf.layer!r}: {reason}"
+        f"Unsupported DXF {entity.dxftype()} on layer {getattr(entity.dxf, 'layer', '0')!r}: {reason}"
     )
 
 
@@ -139,9 +143,52 @@ def _strokes(points, pen, page):
         yield Trace(tuple(active), pen)
 
 
+def _hatch_boundary(entity, path, tolerance):
+    if isinstance(path, PolylinePath):
+        poly = LWPolyline.new()
+        poly.set_points(path.vertices, format="xyb")
+        poly.closed = True
+        points = _vertices(poly, tolerance)
+    else:
+        points = []
+        for edge in path.edges:
+            if isinstance(edge, LineEdge):
+                part = [edge.start_point, edge.end_point]
+            elif isinstance(edge, ArcEdge):
+                if edge.radius <= 0 or not math.isfinite(edge.radius):
+                    raise ConversionError("Invalid DXF hatch radius")
+                part = list(edge.construction_tool().flattening(min(tolerance, edge.radius / 8)))
+                if not edge.ccw:
+                    part.reverse()
+            else:
+                unsupported(entity, "expected line or circular hatch edges")
+            if points and not points[-1].isclose(part[0], rel_tol=0, abs_tol=1e-8):
+                raise ConversionError("Disconnected DXF hatch edges")
+            points.extend(part[1:] if points else part)
+        if points and not points[0].isclose(points[-1], rel_tol=0, abs_tol=1e-8):
+            raise ConversionError("Unclosed DXF hatch boundary")
+    return entity.ocs().points_to_wcs(points)
+
+
+def _area(entity, pen, scale, page):
+    _validate_plane(entity)
+    if entity.dxftype() == "HATCH":
+        if not entity.dxf.solid_fill or entity.gradient:
+            unsupported(entity, "pattern or gradient fill")
+        paths = entity.paths.rendering_paths(entity.dxf.hatch_style)
+        rings = [_hatch_boundary(entity, path, TOLERANCE_MM / scale) for path in paths]
+    else:
+        rings = [entity.wcs_vertices()]
+    contours = tuple(tuple((p.x * scale, p.y * scale) for p in ring) for ring in rings)
+    if not contours or any(len(set(ring)) < 3 for ring in contours):
+        raise ConversionError("Invalid DXF fill boundary")
+    bounds = (0, 0, page.width * UNITS_PER_MM, page.height * UNITS_PER_MM) if page else None
+    return clipped_fill(Fill(contours, pen, "evenodd"), bounds)
+
+
 def plot_context(doc):
     # Minimal R12 files can name undeclared layers. Their default ACI 7 is black on paper.
-    for entity in doc.modelspace():
+    for entity in list(doc.entitydb.values()):
         layer = getattr(entity.dxf, "layer", "0")
         if layer not in doc.layers:
             doc.layers.add(layer)
@@ -158,6 +205,25 @@ def _visible(entities, ctx):
         if (layer and not layer.is_visible) or not ctx.resolve_visible(entity):
             continue
         props = ctx.resolve_all(entity)
+        if entity.dxftype() == "INSERT":
+            _validate_plane(entity)
+            ref = entity.dxf
+            block = entity.block()
+            if ctx.inside_block_reference or block is None or block.block.is_xref:
+                unsupported(entity, "nested, missing or external block")
+            if entity.mcount != 1 or entity.attribs or XClip(entity).has_clipping_path:
+                unsupported(entity, "array, attributes or clipping")
+            if ref.xscale <= 0 or not math.isclose(ref.xscale, ref.yscale):
+                unsupported(entity, "requires positive uniform scale")
+            ctx.push_state(props)
+            try:
+                children = entity.virtual_entities(
+                    skipped_entity_callback=unsupported, redraw_order=True
+                )
+                yield from _visible(children, ctx)
+            finally:
+                ctx.pop_state()
+            continue
         if len(props.color) == 9 and props.color[7:] != "ff":
             unsupported(entity, "partial transparency")
         if props.linetype_name != "CONTINUOUS":
@@ -171,8 +237,13 @@ def _visible(entities, ctx):
 def read_dxf(data: bytes, dxf_units: str | None = None, page: Frame | None = None) -> Drawing:
     doc, scale = load_dxf(data, dxf_units)
     items = []
-    for entity, pen in _visible(doc.modelspace(), plot_context(doc)):
+    for entity, pen in _visible(doc.modelspace().entities_in_redraw_order(), plot_context(doc)):
         try:
+            if entity.dxftype() in {"HATCH", "SOLID", "TRACE"}:
+                area = _area(entity, pen, scale, page)
+                if area:
+                    items.append(area)
+                continue
             points = [(p.x * scale, p.y * scale) for p in _vertices(entity, TOLERANCE_MM / scale)]
         except ConversionError:
             raise
@@ -196,9 +267,18 @@ def write_dxf(drawing: Drawing) -> bytes:
         if layer not in doc.layers:
             doc.layers.add(layer).rgb = pen.rgb
         attrs = {"layer": layer, "true_color": ezdxf.colors.rgb2int(pen.rgb)}
-        if not isinstance(item, Trace) or len(item.points) < 2:
-            raise UnsupportedFeatureError("Cannot export DXF areas or dots")
+        if isinstance(item, Fill):
+            for outer, *holes in solid_regions(item):
+                hatch = model.add_hatch(dxfattribs=attrs)
+                hatch.paths.add_polyline_path(outer, is_closed=True, flags=1)
+                for hole in holes:
+                    hatch.paths.add_polyline_path(hole, is_closed=True, flags=0)
+            continue
         points = item.points
+        if all(p == points[0] for p in points):
+            hatch = model.add_hatch(dxfattribs=attrs)
+            hatch.paths.add_edge_path().add_arc(points[0], pen.width / 2, 0, 360)
+            continue
         weight = min(VALID_DXF_LINEWEIGHTS[1:], key=lambda w: abs(w - 100 * pen.width))
         if not math.isclose(weight / 100, pen.width):
             rounded[pen.width] = weight / 100
