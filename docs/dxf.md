@@ -52,6 +52,38 @@ widths, patterned linetypes and hatches, gradients, transparency, nested
 blocks, arrays, external references, 3D geometry, paper-space layouts, binary
 DXF, DWG and AutoLISP. Flatten or explode unsupported content in CAD first.
 
+## Annotate real-world drawings
+
+[annotate_dxf.py](../tools/annotate_dxf.py) converts DXF files that `to-hpgl` rejects into
+HP-GL/2 with `CO` sections that name each part, so the
+[sections commands](../README.md#work-on-sections) can work on them.
+
+```sh
+uv run --extra preview python -I tools/annotate_dxf.py drawings/ --write-settings out/settings.toml
+uv run --extra preview python -I tools/annotate_dxf.py drawings/ --settings out/settings.toml
+```
+
+- The tool first reduces each drawing to the input profile above. It explodes blocks and
+  dimensions, leaves out text, points, leaders and pattern hatches, and flattens linetypes,
+  widths and 3D data.
+- Sections come from layers. A generic layer such as `0` splits off its center and hidden lines
+  by linetype, and its symbol blocks by name. In a drawing of mechanical parts, generic layers
+  split by shape into part outlines, round holes, cutouts and open lines.
+- Descriptions come from the layer's own description, a glossary of layer names or the linetype.
+  They quote block names and text labels, for example `Block CC_PUMP (layer 0)` or
+  `Walls (layer Walls): 26 lwpolylines. Labels: KITCHEN`.
+- Each drawing gets a folder of its own, `out/<stem>/`. It holds the plain and annotated
+  HP-GL/2, both as SVG and PNG, a review sheet with each section in its own colour, and a hints
+  file. The hints list layers, linetypes, blocks, labels, units and warnings.
+  `out/summary.md` lists every drawing.
+- Check every review sheet, then correct the settings file that `--write-settings` started and
+  run again. It sets the units, the kind (`part` or `plan`), how a layer splits, and the
+  description of any section by its id.
+- Units come from the header, else millimeters. Warnings flag drawings without units, and
+  drawings in meters whose size is a paper sheet in millimeters.
+
+Use `-I` because DXF files are untrusted input.
+
 ## Export a plot to CAD
 
 ```sh
