@@ -9,8 +9,8 @@ from x2cad.cli import main
 from x2cad.hpgl import interpret, read_hpgl
 from x2cad.sections import Program, diff, implicit_id
 
-EXAMPLES = Path(__file__).parents[1] / "examples"
-COMMENTED = [p for p in sorted(EXAMPLES.glob("*.hgl")) if b'CO "' in p.read_bytes()]
+DRAWINGS = Path(__file__).parent / "fixtures" / "drawings"
+COMMENTED = [p for p in sorted(DRAWINGS.glob("*.hgl")) if b'CO "' in p.read_bytes()]
 
 
 def sketch(*, leak=False, frame_id=None) -> Plot:
@@ -44,7 +44,7 @@ def rebuilt(base: Program, texts) -> Program:
 
 
 @pytest.mark.parametrize("path", COMMENTED, ids=lambda p: p.name)
-def test_examples_read_back_byte_for_byte_and_sections_add_up_to_the_drawing(path):
+def test_drawings_read_back_byte_for_byte_and_sections_add_up_to_the_drawing(path):
     data = path.read_bytes()
     sections = Program.read(data)
     assert sections.hpgl() == data

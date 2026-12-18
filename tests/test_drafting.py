@@ -10,7 +10,7 @@ from x2cad import drafting as d
 from x2cad.geometry import Drawing, Frame, Trace, segments_cross
 from x2cad.hpgl import ENCODING, commands, read_hpgl
 
-EXAMPLES = Path(__file__).parents[1] / "examples"
+DRAWINGS = Path(__file__).parent / "fixtures" / "drawings"
 
 
 def labels(plot: Plot) -> list[str]:
@@ -207,7 +207,7 @@ def test_grids_label_model_coordinates():
 
 def test_the_drafting_example_matches_its_committed_output():
     pytest.importorskip("fontTools")
-    plot = runpy.run_path(str(EXAMPLES / "drafting.py"))["plot"]
-    assert plot.hpgl() == (EXAMPLES / "drafting.hgl").read_bytes()
+    plot = runpy.run_path(str(DRAWINGS / "drafting.py"))["plot"]
+    assert plot.hpgl() == (DRAWINGS / "drafting.hgl").read_bytes()
     assert "WARNING" not in plot.summary()
     assert isinstance(read_hpgl(plot.hpgl()), Drawing)

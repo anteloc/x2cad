@@ -11,7 +11,7 @@ from x2cad import drafting as d
 from x2cad.geometry import Drawing, Trace
 from x2cad.hpgl import ENCODING, commands, read_hpgl
 
-EXAMPLES = Path(__file__).parents[1] / "examples"
+DRAWINGS = Path(__file__).parent / "fixtures" / "drawings"
 ISOMETRIC = ((1, 1, -1), (0, 0, 1))
 
 
@@ -129,6 +129,6 @@ def test_invalid_looks_and_empty_assemblies_are_errors():
 
 
 def test_the_bracket_example_matches_its_committed_output():
-    plot = runpy.run_path(str(EXAMPLES / "cad-bracket.py"))["plot"]
-    assert plot.hpgl() == (EXAMPLES / "cad-bracket.hgl").read_bytes()
+    plot = runpy.run_path(str(DRAWINGS / "cad-bracket.py"))["plot"]
+    assert plot.hpgl() == (DRAWINGS / "cad-bracket.hgl").read_bytes()
     assert "WARNING" not in plot.summary()

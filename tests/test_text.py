@@ -117,7 +117,7 @@ def test_relative_direction_slant_and_window_clipping():
 
 
 def test_text_outlines_stay_stable_on_svg_round_trip(fixtures):
-    source = (fixtures.parents[1] / "examples/ticket.svg").read_text()
+    source = (fixtures / "drawings/ticket.svg").read_text()
     plotted = svg_to_hpgl(source)
     recovered = hpgl_to_svg(plotted, page_size_mm=(90, 45))
     assert svg_to_hpgl(recovered) == plotted

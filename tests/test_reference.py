@@ -19,7 +19,7 @@ def test_ticket_type_matches_independent_font_layout(fixtures, tmp_path):
     if not executable:
         pytest.skip("rsvg-convert is required for the independent SVG test")
     Image = pytest.importorskip("PIL.Image")
-    source = fixtures.parents[1] / "examples/ticket.svg"
+    source = fixtures / "drawings/ticket.svg"
     expected, actual = tmp_path / "source.png", tmp_path / "plot.png"
     # Explicit fontconfig selection prevents CoreText falling back to a system font.
     config = tmp_path / "fonts.conf"
@@ -57,7 +57,7 @@ def test_original_compass_matches_converted_plot(fixtures, tmp_path):
     Image = pytest.importorskip("PIL.Image")
     ImageChops = pytest.importorskip("PIL.ImageChops")
     ImageFilter = pytest.importorskip("PIL.ImageFilter")
-    source = fixtures.parents[1] / "examples/compass.svg"
+    source = fixtures / "drawings/compass.svg"
     expected, actual = tmp_path / "librsvg.png", tmp_path / "hpgl.png"
     subprocess.run(
         [executable, "-d", "254", "-p", "254", "-b", "white", "-o", expected, source],
@@ -84,7 +84,7 @@ def test_color_and_solid_fills_match_raw_svg(fixtures, tmp_path):
         pytest.skip("rsvg-convert is required for the independent SVG test")
     Image = pytest.importorskip("PIL.Image")
     ImageChops = pytest.importorskip("PIL.ImageChops")
-    source = fixtures.parents[1] / "examples/record.svg"
+    source = fixtures / "drawings/record.svg"
     expected, actual = tmp_path / "source.png", tmp_path / "plot.png"
     subprocess.run(
         [executable, "-d", "254", "-p", "254", "-b", "white", "-o", expected, source], check=True
@@ -202,7 +202,7 @@ def test_hp2xx_matches_independent_plot_files(fixtures, tmp_path, svg, hpgl, pag
 
 
 def test_hp2xx_reads_flattened_camera_at_true_size(fixtures, tmp_path):
-    source = fixtures.parents[1] / "examples/camera.svg"
+    source = fixtures / "drawings/camera.svg"
     image = render_reference(svg_to_hpgl(source.read_text()), (90, 60), tmp_path)
     ImageChops = pytest.importorskip("PIL.ImageChops")
     x0, y0, x1, y1 = ImageChops.invert(image).getbbox()

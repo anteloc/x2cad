@@ -9,7 +9,7 @@ from x2cad import ConversionError, Plot
 from x2cad.geometry import Fill, Pen, Trace
 from x2cad.hpgl import read_hpgl
 
-EXAMPLES = Path(__file__).parents[1] / "examples"
+DRAWINGS = Path(__file__).parent / "fixtures" / "drawings"
 HEADER, FOOTER = "IN;SP1;PA;", "PU;SP0;\n"
 
 
@@ -221,9 +221,9 @@ def test_draw_requires_a_plot_variable(tmp_path):
 def test_draw_writes_hpgl_previews_and_summary(tmp_path):
     Image = pytest.importorskip("PIL.Image")
     output = tmp_path / "house.hgl"
-    result = run("draw", EXAMPLES / "house.py", "-o", output, "--dpi", 100)
+    result = run("draw", DRAWINGS / "house.py", "-o", output, "--dpi", 100)
     assert result.returncode == 0, result.stderr
-    assert output.read_bytes() == (EXAMPLES / "house.hgl").read_bytes()
+    assert output.read_bytes() == (DRAWINGS / "house.hgl").read_bytes()
     assert "page 120 × 80 mm" in result.stdout
     assert "WARNING" not in result.stdout
     # 120 × 80 mm at 100 DPI, and the grid adds 64 × 40 pixels of axis margins.

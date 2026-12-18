@@ -1,4 +1,4 @@
-"""Verify plotted geometry and rendered ink across the entire HPGL example set."""
+"""Verify plotted geometry and rendered ink across every HPGL test drawing."""
 
 import json
 import warnings
@@ -13,8 +13,8 @@ from x2cad.preview import _drawing_image, _dxf_player, _hpgl_player
 
 pytestmark = pytest.mark.preview
 ImageChops = pytest.importorskip("PIL.ImageChops")
-EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
-PLOTS = sorted(EXAMPLES.rglob("*.hgl", case_sensitive=False))
+DRAWINGS = Path(__file__).resolve().parent / "fixtures" / "drawings"
+PLOTS = sorted(DRAWINGS.rglob("*.hgl", case_sensitive=False))
 DPI = 254  # 10 pixels per mm
 
 
@@ -63,7 +63,7 @@ def edges(ink):
     return ink.x, ink.y, ink.x + ink.width, ink.y + ink.height
 
 
-@pytest.mark.parametrize("source", PLOTS, ids=lambda p: str(p.relative_to(EXAMPLES)))
+@pytest.mark.parametrize("source", PLOTS, ids=lambda p: str(p.relative_to(DRAWINGS)))
 def test_dxf_roundtrip(source, tmp_path):
     size = (100, 60) if source.name == "alpine-lake.hgl" else None
     page = Frame.page(size) if size else None
@@ -82,7 +82,7 @@ def test_dxf_roundtrip(source, tmp_path):
     reference = _drawing_image(before, frame, DPI)
     reference.save(tmp_path / "original.png", dpi=(DPI, DPI))
     report = {
-        "source": str(source.relative_to(EXAMPLES)),
+        "source": str(source.relative_to(DRAWINGS)),
         "dpi": DPI,
         "frame_mm": vars(frame),
         "pixel_size": reference.size,

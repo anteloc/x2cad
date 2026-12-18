@@ -27,7 +27,7 @@ def test_cli_accepts_a_viewbox_without_explicit_dimensions(tmp_path):
 
 
 def test_rotated_plot_requires_page_and_preserves_its_margins(fixtures, tmp_path):
-    source = fixtures.parents[1] / "examples/alpine-lake.hgl"
+    source = fixtures / "drawings/alpine-lake.hgl"
     target = tmp_path / "lake.svg"
     missing = run("to-svg", source, "-o", target)
     assert missing.returncode == 1
@@ -60,7 +60,7 @@ def test_cli_filesystem_and_usage_errors(fixtures, tmp_path):
 
 
 def test_cli_hatch_option(fixtures, tmp_path):
-    source = fixtures.parents[1] / "examples/record.svg"
+    source = fixtures / "drawings/record.svg"
     target = tmp_path / "hatched.hgl"
     result = run("to-hpgl", source, "-o", target, "--hatch-spacing-mm", 0.3)
     assert result.returncode == 0, result.stderr

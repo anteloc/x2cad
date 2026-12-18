@@ -107,18 +107,18 @@ def test_svg_preview_rejects_empty_and_malformed_drawings():
 
 
 @pytest.mark.parametrize("direction", ["forward", "reverse"])
-def test_example_conversions_match_fixtures_and_renders(fixtures, tmp_path, direction):
-    examples = fixtures.parents[1] / "examples"
+def test_line_art_conversions_match_fixtures_and_renders(fixtures, tmp_path, direction):
+    drawings = fixtures / "drawings"
     if direction == "forward":
-        source = examples / "line-art.svg"
+        source = drawings / "line-art.svg"
         target = tmp_path / "plot.hgl"
         target.write_bytes(svg_to_hpgl(source.read_text()))
-        assert target.read_bytes() == (examples / "line-art.hgl").read_bytes()
+        assert target.read_bytes() == (drawings / "line-art.hgl").read_bytes()
     else:
-        source = examples / "line-art.hgl"
+        source = drawings / "line-art.hgl"
         target = tmp_path / "page.svg"
         target.write_text(hpgl_to_svg(source.read_bytes(), page_size_mm=(60, 40)))
-        assert target.read_text() == (examples / "roundtrip.svg").read_text()
+        assert target.read_text() == (drawings / "roundtrip.svg").read_text()
     compare_files(source, target, output_dir=tmp_path, page_size_mm=(60, 40), dpi=254)
     for name in ("before.png", "after.png"):
         with Image.open(tmp_path / name) as image:
@@ -221,7 +221,7 @@ def test_export_comparisons_preserve_ink_in_both_directions(
 
     source = fixtures / "exports" / filename
     if not source.exists():
-        source = fixtures.parents[1] / "examples" / filename
+        source = fixtures / "drawings" / filename
     if source.suffix == ".svg":
         target = tmp_path / "plot.hgl"
         target.write_bytes(svg_to_hpgl(source.read_text()))

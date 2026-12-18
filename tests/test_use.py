@@ -10,7 +10,7 @@ def strokes(body):
 
 
 def test_compass_preserves_all_strokes_on_page_round_trip(fixtures):
-    source = fixtures.parents[1] / "examples/compass.svg"
+    source = fixtures / "drawings/compass.svg"
     plot = svg_to_hpgl(source.read_text())
     # 72 ticks, 8 small circles, 4 sets of 5 blade strokes and 5 concentric rings.
     assert len(read_hpgl(plot).strokes) == 105
