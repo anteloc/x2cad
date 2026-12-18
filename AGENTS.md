@@ -15,3 +15,4 @@ Always honour these when coding, documenting and, in general, on everything you 
 - **Annotated for agents to follow:** code should be its own documentation as much as possible, add comments for agents only when required.
 - **Documentation** should be tailored to its audience, be it either **human coders** or **agents**, so **adapt your writing style** accordingly.
 - **Favor installing** well-known, battle-tested **python packages** vs implementing ad-hoc solutions for common scenarios.
+- **Ignore contents of:** folder `gallery/`
