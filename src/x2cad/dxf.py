@@ -53,7 +53,8 @@ def load_dxf(data: bytes, dxf_units: str | None = None) -> tuple[ezdxf.document.
     """Return model data and mm per unit, inspecting the actual file before ezdxf adds defaults."""
     if data.startswith(b"AutoCAD Binary DXF"):
         raise UnsupportedFeatureError("Binary DXF is unsupported. Export ASCII DXF")
-    data = data.removeprefix(b"\xef\xbb\xbf")
+    # Without newline translation, ezdxf reads a file with CR LF line endings as empty.
+    data = re.sub(rb"\r\n?", b"\n", data.removeprefix(b"\xef\xbb\xbf"))
     if not data.rstrip().endswith(b"\nEOF"):
         raise ConversionError("Invalid DXF, expected a final EOF record")
     # A headerless file acquires $INSUNITS=6 when loaded into a new document.

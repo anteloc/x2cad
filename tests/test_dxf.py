@@ -40,6 +40,15 @@ def test_header_units_and_override(code, name, mm):
     assert load_dxf(data, "cm")[1] == 10
 
 
+@pytest.mark.parametrize("newline", [b"\r\n", b"\r"])
+def test_windows_and_classic_mac_line_endings_keep_geometry_and_units(newline):
+    doc = ezdxf.new("R2010", units=5)
+    doc.modelspace().add_line((1, 2), (4, 5))
+    data = encode(doc).replace(b"\n", newline)
+    assert load_dxf(data)[1] == 10
+    assert read_hpgl(dxf_to_hpgl(data)).strokes == [((10, 20), (40, 50))]
+
+
 @pytest.mark.parametrize("data", [b"", b"not DXF", MINIMAL[:-6], b"AutoCAD Binary DXF\r\n\x1a\x00"])
 def test_malformed_or_binary_input_fails(data):
     with pytest.raises(ConversionError, match="DXF"):
