@@ -12,7 +12,7 @@ Use **hpgl-dsl** for anything exact, such as dimensions, straight walls or label
 ## The loop
 
 ```sh
-uv run --extra preview --extra sculpt x2cad draw name.py
+uv run --extra preview --extra sculpt x2cad draw out/name/name.py
 ```
 View `name.png` and `name-grid.png`, fix the script and run it again. The grid labels page millimeters with Y up, which is the same coordinate system as the shapes.
 
@@ -66,4 +66,4 @@ plot.pen(2, color="#555555", width=0.18)
 s.hatch(plot, hand, 1.2, 35)
 ```
 
-See [examples/sculpt-hands.py](../../../examples/sculpt-hands.py). It compares this method with deforming an ellipse by pulls alone, which gives cone-shaped fingers and needs many coupled fixes. Also see [examples/sculpt-tree.py](../../../examples/sculpt-tree.py) for strokes, wobbly blobs, contour shading and occlusion.
+Build hands from strokes like this. Deforming an ellipse by pulls alone gives cone-shaped fingers and needs many coupled fixes.

@@ -15,4 +15,11 @@ Always honour these when coding, documenting and, in general, on everything you 
 - **Annotated for agents to follow:** code should be its own documentation as much as possible, add comments for agents only when required.
 - **Documentation** should be tailored to its audience, be it either **human coders** or **agents**, so **adapt your writing style** accordingly.
 - **Favor installing** well-known, battle-tested **python packages** vs implementing ad-hoc solutions for common scenarios.
-- **Ignore contents of:** folder `gallery/`
+- **Ignore contents of:** folders `gallery/` and `out/`
+
+## Where drawings go
+
+- **`out/`** (untracked): every drawing or schematic you produce. Give each one its own folder holding its script and all its artifacts, such as `out/bank-vault/bank-vault.py`, `out/bank-vault/bank-vault.hgl` and its PNGs.
+- **`examples/`**: drawings chosen as examples for agents to follow, one folder each, such as `examples/bank-vault/`. Add one only when asked. To copy or move a result there, copy or move its whole `out/<name>/` folder to `examples/<name>/`.
+- **Never follow as examples:** the contents of `out/` and `gallery/`.
+- **`tests/fixtures/`**: test data, not examples to follow. Change it only for the tests.

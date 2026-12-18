@@ -7,14 +7,14 @@ SVG and HPGL without either extra. DXF exchanges go through HPGL.
 
 ## Plot a DXF drawing
 
-The [mounting plate](../examples/plate.dxf) is a 100 × 60 mm OpenSCAD export.
+The [mounting plate](../tests/fixtures/drawings/plate.dxf) is a 100 × 60 mm OpenSCAD export.
 Its origin is the center of the large hole. The file omits the DXF header,
 so specify its units.
 
 ```sh
-uv run --extra dxf x2cad to-hpgl examples/plate.dxf --dxf-units mm -o plate.hgl
-uv run --extra preview x2cad render examples/plate.dxf --dxf-units mm --grid-mm 10 -o grid.png
-uv run --extra preview x2cad compare examples/plate.dxf plate.hgl --dxf-units mm --dpi 203 --output-dir plate-check
+uv run --extra dxf x2cad to-hpgl tests/fixtures/drawings/plate.dxf --dxf-units mm -o plate.hgl
+uv run --extra preview x2cad render tests/fixtures/drawings/plate.dxf --dxf-units mm --grid-mm 10 -o grid.png
+uv run --extra preview x2cad compare tests/fixtures/drawings/plate.dxf plate.hgl --dxf-units mm --dpi 203 --output-dir plate-check
 ```
 
 ![OpenSCAD plate compared with the HPGL plot](../artifacts/dxf/plate.png)
@@ -55,8 +55,8 @@ DXF, DWG and AutoLISP. Flatten or explode unsupported content in CAD first.
 ## Export a plot to CAD
 
 ```sh
-uv run --extra dxf x2cad to-dxf examples/cad-bracket.hgl -o bracket.dxf
-uv run --extra preview x2cad compare examples/cad-bracket.hgl bracket.dxf --page-size-mm 420 297 --dpi 72 --output-dir bracket-check
+uv run --extra dxf x2cad to-dxf tests/fixtures/drawings/cad-bracket.hgl -o bracket.dxf
+uv run --extra preview x2cad compare tests/fixtures/drawings/cad-bracket.hgl bracket.dxf --page-size-mm 420 297 --dpi 72 --output-dir bracket-check
 ```
 
 ![HPGL bearing bracket and corresponding DXF drawing](../artifacts/dxf/bracket.png)
@@ -84,7 +84,7 @@ standard value and reports approximations in a warning. A layer named
 from pathlib import Path
 from x2cad import compare_files, dxf_to_hpgl, hpgl_to_dxf, render_dxf
 
-source = Path("examples/plate.dxf")
+source = Path("tests/fixtures/drawings/plate.dxf")
 data = source.read_bytes()
 plot = dxf_to_hpgl(data, dxf_units="mm")
 Path("plate.hgl").write_bytes(plot)
@@ -108,10 +108,10 @@ mapping, transformations, filled regions and invalid inputs. The
 path through the ezdxf drawing frontend. Conversion and preview share DXF
 loading, visibility, styling and block expansion. PyMuPDF draws both previews.
 
-### Check every HPGL example
+### Check every HPGL test drawing
 
 The [round-trip tests](../tests/test_dxf_roundtrip.py) find `.hgl` files
-recursively under `examples/`. To keep the images and converted files from a
+recursively under [tests/fixtures/drawings](../tests/fixtures/drawings). To keep the images and converted files from a
 run, give pytest a fresh output directory. Pytest clears its base directory
 at startup.
 
@@ -141,8 +141,8 @@ The other cases use the original ink bounds with a 2 mm margin.
 
 ### Reopen an external CAD drawing
 
-OpenSCAD 2021.01 produced the [plate fixture](../examples/plate.dxf) from
-[its source](../examples/plate.scad). Reopening the round trip in OpenSCAD
+OpenSCAD 2021.01 produced the [plate fixture](../tests/fixtures/drawings/plate.dxf) from
+[its source](../tests/fixtures/drawings/plate.scad). Reopening the round trip in OpenSCAD
 preserved all 14 contours and the original bounds from (−50, −30) to (50, 30)
 mm. OpenSCAD also reopened a separate three-polyline export with all three
 contours intact. These checks cover closed outlines. They do not measure
@@ -151,7 +151,7 @@ how other CAD tools display colors, lineweights or hatches.
 With `openscad` on the path, reproduce the plate check from the checkout.
 
 ```sh
-openscad -o source.dxf examples/plate.scad
+openscad -o source.dxf tests/fixtures/drawings/plate.scad
 uv run --extra dxf x2cad to-hpgl source.dxf --dxf-units mm -o plate.hgl
 uv run --extra dxf x2cad to-dxf plate.hgl -o roundtrip.dxf
 echo 'import("roundtrip.dxf");' > reopen.scad

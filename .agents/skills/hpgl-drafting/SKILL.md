@@ -18,7 +18,7 @@ front = d.View(plot, origin=(50, 215), scale=1)  # Model (0, 0) at sheet (50, 21
 front.linear((0, -8), (240, -13), -41, axis="x")  # Writes 240, the model distance
 ```
 
-Run `uv run --extra preview x2cad draw name.py`. Check the previews, and fix the summary's drawing warnings: text crossed by lines, overlapping text, crossing leaders or dimension lines, and text under 1.8 mm. See the [hpgl-dsl skill](../hpgl-dsl/SKILL.md#the-loop). [examples/drafting.py](../../../examples/drafting.py) is a complete A3 assembly drawing with a front view, a section, a detail, a parts list and a title block. See [its preview](../../../examples/drafting.png).
+Run `uv run --extra preview x2cad draw out/name/name.py`, with the script in its own folder under `out/`. Check the previews, and fix the summary's drawing warnings: text crossed by lines, overlapping text, crossing leaders or dimension lines, and text under 1.8 mm. See the [hpgl-dsl skill](../hpgl-dsl/SKILL.md#the-loop). Drawings to follow, if the project has any, are in `examples/<name>/` folders. Never take the contents of `out/` or `gallery/` as examples to follow.
 
 ## Units and conventions of the API
 
@@ -64,8 +64,6 @@ Run `uv run --extra preview x2cad draw name.py`. Check the previews, and fix the
 | `Plot` (the [hpgl-dsl skill](../hpgl-dsl/SKILL.md)) | Exact 2D geometry that has no model: simple outlines, hidden internals, glazing, lamps, center lines |
 | `sculpt` (the [hpgl-sculpt skill](../hpgl-sculpt/SKILL.md)) | Free-form outlines that are hard to model as solids: car bodies, seats, castings, ducts |
 
-[examples/porsche911.py](../../../examples/porsche911.py) combines all four on one A3 general arrangement ([preview](../../../examples/porsche911.png)). Its first version, drawn before the drafting and cad modules existed, is kept as [porsche911-v1.png](../../../examples/porsche911-v1.png) for comparison.
-
 ## Drafting practice
 
 - **Lines (ISO 128):**
@@ -104,7 +102,7 @@ Run `uv run --extra preview x2cad draw name.py`. Check the previews, and fix the
 
 ## Views from 3D models (cad extra)
 
-Model the part as a solid with [build123d](https://build123d.readthedocs.io), then draw any view of it on a drafting `View`. The OpenCascade kernel removes hidden lines. Run scripts with `uv run --extra preview --extra cad x2cad draw name.py`. [examples/cad-bracket.py](../../../examples/cad-bracket.py) draws a bracket in front, top, section and isometric views from one model ([preview](../../../examples/cad-bracket.png)).
+Model the part as a solid with [build123d](https://build123d.readthedocs.io), then draw any view of it on a drafting `View`. The OpenCascade kernel removes hidden lines. Run scripts with `uv run --extra preview --extra cad x2cad draw out/name/name.py`.
 
 ```python
 from build123d import Align, Box, Cylinder, Plane, Polygon, Pos, Rot, extrude

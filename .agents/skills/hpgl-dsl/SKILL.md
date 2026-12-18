@@ -11,10 +11,10 @@ For organic or artistic shapes such as hands, figures, trees or landscapes, use 
 
 ## The loop
 
-1. Write `name.py`. It must assign the drawing to a module-level variable named `plot`.
+1. Write `out/name/name.py`, in a folder of its own under the untracked `out/`. It must assign the drawing to a module-level variable named `plot`. `draw` writes the `.hgl` and both PNGs next to the script, so the folder holds the drawing and all its artifacts.
 2. Run it from the repository root:
    ```sh
-   uv run --extra preview x2cad draw name.py   # options: -o out.hgl, --dpi 150, --grid-mm 10
+   uv run --extra preview x2cad draw out/name/name.py   # options: -o name.hgl, --dpi 150, --grid-mm 10
    ```
 3. Read the summary on stdout, then view both images with your image reader:
    - `name.png`: the page as plotted.
@@ -108,7 +108,7 @@ plot.pen(1)
 plot.text((30, 38), "SUN", size=3, anchor="bottom")  # Above the frame
 ```
 
-See [examples/house.py](../../../examples/house.py) for every method and [its grid preview](../../../examples/house-grid.png).
+Drawings to follow, if the project has any, are in `examples/<name>/` folders. Never take the contents of `out/` or `gallery/` as examples to follow.
 
 ## Tips
 

@@ -6,12 +6,12 @@ the font installed. Keep the source if you need to search or edit the text.
 
 ## SVG to HP-GL/2
 
-The [SVG ticket](../examples/ticket.svg) uses accented characters, embedded
+The [SVG ticket](../tests/fixtures/drawings/ticket.svg) uses accented characters, embedded
 CSS, two weights, right and center anchors, and colored spans.
 
 ```sh
-uv run x2cad to-hpgl examples/ticket.svg -o ticket.hgl
-uv run --extra preview x2cad compare examples/ticket.svg ticket.hgl --dpi 254 --output-dir ticket
+uv run x2cad to-hpgl tests/fixtures/drawings/ticket.svg -o ticket.hgl
+uv run --extra preview x2cad compare tests/fixtures/drawings/ticket.svg ticket.hgl --dpi 254 --output-dir ticket
 ```
 
 ![SVG ticket and its plotted outlines](../artifacts/ticket.png)
@@ -36,12 +36,12 @@ layout, text on a path, per-character position lists and downloadable fonts.
 
 ## HP-GL/2 to SVG
 
-The [HPGL ticket](../examples/labels.hgl) uses fixed character cells. It is
+The [HPGL ticket](../tests/fixtures/drawings/labels.hgl) uses fixed character cells. It is
 a separate input drawing. Both tickets have a 90 × 45 mm page.
 
 ```sh
-uv run x2cad to-svg examples/labels.hgl -o labels.svg --page-size-mm 90 45
-uv run --extra preview x2cad compare examples/labels.hgl labels.svg --page-size-mm 90 45 --dpi 254 --output-dir labels
+uv run x2cad to-svg tests/fixtures/drawings/labels.hgl -o labels.svg --page-size-mm 90 45
+uv run --extra preview x2cad compare tests/fixtures/drawings/labels.hgl labels.svg --page-size-mm 90 45 --dpi 254 --output-dir labels
 ```
 
 ![HPGL ticket and its reconstructed SVG paths](../artifacts/labels.png)

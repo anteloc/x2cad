@@ -230,3 +230,6 @@ artifacts/pytest/
 artifacts/dxf/roundtrips/
 .DS_Store
 
+
+# Drawings that agents produce (see AGENTS.md)
+out/

@@ -1,6 +1,6 @@
 # Repeated SVG geometry and embedded styles
 
-The [compass](../examples/compass.svg) draws a scale from one tick, a 15°
+The [compass](../tests/fixtures/drawings/compass.svg) draws a scale from one tick, a 15°
 sector and rotated copies of a quadrant. The stylesheet sets the pen color
 and width on the dial and hides the construction lines. The plot contains
 105 strokes on an 80 × 80 mm page. Converting that plot back to SVG with
@@ -12,8 +12,8 @@ After [installing previews](../README.md#render-and-compare), run these commands
 from the checkout.
 
 ```sh
-uv run x2cad to-hpgl examples/compass.svg -o compass.hgl
-uv run --extra preview x2cad compare examples/compass.svg compass.hgl --dpi 254 --output-dir compass
+uv run x2cad to-hpgl tests/fixtures/drawings/compass.svg -o compass.hgl
+uv run --extra preview x2cad compare tests/fixtures/drawings/compass.svg compass.hgl --dpi 254 --output-dir compass
 ```
 
 ## Reuse a shape

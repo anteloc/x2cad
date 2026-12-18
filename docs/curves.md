@@ -1,6 +1,6 @@
 # Curve conversion and accuracy
 
-The [SVG camera](../examples/camera.svg) and [HPGL camera](../examples/camera.hgl)
+The [SVG camera](../tests/fixtures/drawings/camera.svg) and [HPGL camera](../tests/fixtures/drawings/camera.hgl)
 are two hand-authored versions of the same 90 × 60 mm drawing. The HPGL file
 uses native curve commands. Both converters write connected line segments,
 preserving stroke order and pen-up gaps. Editing the output as the original
@@ -14,10 +14,10 @@ Run these commands after [setting up previews](../README.md#render-and-compare).
 Use the original page dimensions when importing the plot to retain margins.
 
 ```sh
-uv run x2cad to-hpgl examples/camera.svg -o plotted.hgl
-uv run x2cad to-svg examples/camera.hgl -o converted.svg --page-size-mm 90 60
-uv run --extra preview x2cad compare examples/camera.svg plotted.hgl --dpi 254 --output-dir forward
-uv run --extra preview x2cad compare examples/camera.hgl converted.svg --dpi 254 --page-size-mm 90 60 --output-dir reverse
+uv run x2cad to-hpgl tests/fixtures/drawings/camera.svg -o plotted.hgl
+uv run x2cad to-svg tests/fixtures/drawings/camera.hgl -o converted.svg --page-size-mm 90 60
+uv run --extra preview x2cad compare tests/fixtures/drawings/camera.svg plotted.hgl --dpi 254 --output-dir forward
+uv run --extra preview x2cad compare tests/fixtures/drawings/camera.hgl converted.svg --dpi 254 --page-size-mm 90 60 --output-dir reverse
 ```
 
 The Python API uses the same settings. The tolerance is fixed for this stage.

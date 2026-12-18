@@ -33,10 +33,10 @@ Alternatively, install the package with `pip install .` and use `x2cad` directly
 ## Convert
 
 ```sh
-uv run x2cad to-hpgl examples/line-art.svg -o drawing.hgl
+uv run x2cad to-hpgl tests/fixtures/drawings/line-art.svg -o drawing.hgl
 uv run x2cad to-svg drawing.hgl -o drawing.svg
 uv run x2cad to-svg drawing.hgl -o page.svg --page-size-mm 60 40
-uv run x2cad to-svg examples/alpine-lake.hgl -o lake.svg --page-size-mm 100 60
+uv run x2cad to-svg tests/fixtures/drawings/alpine-lake.hgl -o lake.svg --page-size-mm 100 60
 ```
 
 Set the root SVG `width` and `height` to specify the physical plot size.
@@ -54,7 +54,7 @@ polygons, rectangles with or without rounded corners, circles, ellipses and
 paths including `A`, `C`, `S`, `Q`, `T` and their relative forms. Groups and
 affine transforms are supported. A local `<use href="#id">` can repeat a shape,
 group or another instance. Embedded stylesheets and inline styles control
-paint and visibility. See the [compass example](examples/compass.svg) and
+paint and visibility. See the [compass example](tests/fixtures/drawings/compass.svg) and
 [its plotted output](artifacts/reuse/compass.png). Dashed strokes,
 symbol viewports, SVG clipping paths and external references remain unsupported.
 
@@ -89,9 +89,9 @@ also includes the DXF dependencies. These commands use the OpenSCAD plate
 and HPGL bearing bracket included in the repository.
 
 ```sh
-uv run --extra dxf x2cad to-hpgl examples/plate.dxf --dxf-units mm -o plate.hgl
-uv run --extra dxf x2cad to-dxf examples/cad-bracket.hgl -o bracket.dxf
-uv run --extra preview x2cad compare examples/plate.dxf plate.hgl --dxf-units mm --output-dir plate-check
+uv run --extra dxf x2cad to-hpgl tests/fixtures/drawings/plate.dxf --dxf-units mm -o plate.hgl
+uv run --extra dxf x2cad to-dxf tests/fixtures/drawings/cad-bracket.hgl -o bracket.dxf
+uv run --extra preview x2cad compare tests/fixtures/drawings/plate.dxf plate.hgl --dxf-units mm --output-dir plate-check
 ```
 
 DXF input keeps its CAD origin, including negative coordinates. Supply
@@ -105,7 +105,7 @@ and verification. Inspect the [plate](artifacts/dxf/plate.png) and
 
 ## Pens and color
 
-The [pen example](examples/pens.svg) uses three opaque RGB colors and four
+The [pen example](tests/fixtures/drawings/pens.svg) uses three opaque RGB colors and four
 widths. [Compare the two renders](artifacts/pens.png). The writer reserves
 pen 1 for black and assigns other colors from 2 in first-use order. It sends
 `NP` to size the palette, `PC` for RGB, `SP` to select and `PW` for widths in mm.
@@ -122,14 +122,14 @@ area-equivalent width, multiplying by the square root of the absolute determinan
 
 ## Solid fills and hatching
 
-The [record example](examples/record.svg) combines compound fills, holes and
+The [record example](tests/fixtures/drawings/record.svg) combines compound fills, holes and
 strokes. [Compare the result](artifacts/record.png). Closed and open subpaths
 in a shape share its SVG `fill-rule`. The converter closes each boundary for
 filling, then plots the original strokes separately in document order.
 
 ```sh
-uv run x2cad to-hpgl examples/record.svg -o solid.hgl
-uv run x2cad to-hpgl examples/record.svg -o hatched.hgl --hatch-spacing-mm 0.3
+uv run x2cad to-hpgl tests/fixtures/drawings/record.svg -o solid.hgl
+uv run x2cad to-hpgl tests/fixtures/drawings/record.svg -o hatched.hgl --hatch-spacing-mm 0.3
 ```
 
 By default, filled shapes use native polygon mode (`PM0`, `PM1`, `PM2`) with
@@ -153,7 +153,7 @@ outlines. In the other direction, it turns ASCII HPGL `LB` labels into filled
 SVG paths. Both use the packaged Roboto fonts regardless of the requested
 family or device font. Keep the original file to edit the wording.
 
-Try the [ticket in SVG](examples/ticket.svg) or [HPGL](examples/labels.hgl).
+Try the [ticket in SVG](tests/fixtures/drawings/ticket.svg) or [HPGL](tests/fixtures/drawings/labels.hgl).
 The [text guide](docs/text.md) shows both comparisons and explains sizing,
 anchoring, rotation and font substitution.
 
@@ -188,14 +188,15 @@ by lines, overlapping text, crossing leaders or dimension lines, and text under
 errors print a normal traceback. Previews need the preview extra but not Cairo.
 
 ```sh
-uv run --extra preview x2cad draw examples/house.py
+mkdir -p out/house
+uv run --extra preview x2cad draw tests/fixtures/drawings/house.py -o out/house/house.hgl
 ```
 
-![The house example over its millimeter grid](examples/house-grid.png)
+![The house drawing over its millimeter grid](artifacts/house-grid.png)
 
 An agent can view the images, correct the script and run it again. The
 [hpgl-dsl skill](.agents/skills/hpgl-dsl/SKILL.md) documents the loop and every
-method for agents. [The house example](examples/house.py) uses all of them.
+method for agents. [The house test drawing](tests/fixtures/drawings/house.py) uses all of them.
 
 ### Work on sections
 
@@ -207,12 +208,12 @@ one or more sections of any HPGL file. `-s` selects by id, by index or by part
 of a title:
 
 ```sh
-uv run x2cad sections list examples/porsche911.hgl            # ids, pens and ink bounds
-uv run x2cad sections show examples/porsche911.hgl -s bb-valves
-uv run --extra preview x2cad sections render examples/porsche911.hgl -s "Section B-B" -o b-b.png
-uv run x2cad sections extract examples/porsche911.hgl -s fe-details -o part.hgl
-uv run x2cad sections replace examples/porsche911.hgl part.hgl -o fixed.hgl
-uv run x2cad sections diff examples/porsche911.hgl fixed.hgl
+uv run x2cad sections list tests/fixtures/drawings/house.hgl              # ids, pens and ink bounds
+uv run x2cad sections show tests/fixtures/drawings/house.hgl -s red-hatched-roof
+uv run --extra preview x2cad sections render tests/fixtures/drawings/house.hgl -s roof -o roof.png
+uv run x2cad sections extract tests/fixtures/drawings/house.hgl -s red-hatched-roof -o part.hgl
+uv run x2cad sections replace tests/fixtures/drawings/house.hgl part.hgl -o fixed.hgl
+uv run x2cad sections diff tests/fixtures/drawings/house.hgl fixed.hgl
 ```
 
 `render` draws the selection over the faded page, or alone with `--isolate`.
@@ -242,9 +243,9 @@ front.chain([(0, -8), (28, -15), (70, -20)], -33)
 front.linear((34, -15), (34, 15), 0, axis="y", text="Ø{} k6", at=0.72)
 ```
 
-![A shaft assembly drawing with a section, a detail, a parts list and a title block](examples/drafting.png)
+![A shaft assembly drawing with a section, a detail, a parts list and a title block](artifacts/drafting.png)
 
-[The shaft assembly](examples/drafting.py) uses most of the module. The
+[The shaft assembly](tests/fixtures/drawings/drafting.py) uses most of the module. The
 [hpgl-drafting skill](.agents/skills/hpgl-drafting/SKILL.md) documents the API
 and drafting practice for agents.
 
@@ -266,35 +267,11 @@ front.linear(cad.project((-60, 0, 0)), cad.project((60, 0, 0)), -12, axis="x")
 ```
 
 ```sh
-uv run --extra preview --extra cad x2cad draw examples/cad-bracket.py
+mkdir -p out/cad-bracket
+uv run --extra preview --extra cad x2cad draw tests/fixtures/drawings/cad-bracket.py -o out/cad-bracket/cad-bracket.hgl
 ```
 
-![A bearing bracket in front, top, section and isometric views from one 3D model](examples/cad-bracket.png)
-
-### From illustration to engineering drawing
-
-The Porsche 911 general arrangement combines all of it: drafting views and
-dimensions, sculpted body shells, wheels and an engine section projected from
-build123d models, hidden internals and a body grid. Before the drafting and
-cad modules existed, the same sheet read as an illustration:
-
-| Before | After |
-| --- | --- |
-| ![The first 911 sheet: grey solid internals, hand-made dimensions and tables](examples/porsche911-v1.png) | ![The 911 sheet redrawn with the drafting and cad modules](examples/porsche911.png) |
-
-```sh
-uv run --extra preview --extra sculpt --extra cad x2cad draw examples/porsche911.py
-```
-
-The redraw changed several things:
-- an ISO zoned sheet, title block and tables;
-- hidden lines instead of grey internals;
-- dimensions with angles and radii;
-- balloons on rails;
-- glass shown with glints;
-- wheels with brake discs, and section B-B with per-part hatching, both cut from 3D models.
-
-The summary reports no drawing warnings.
+![A bearing bracket in front, top, section and isometric views from one 3D model](artifacts/cad-bracket.png)
 
 ## Sculpt organic shapes
 
@@ -314,18 +291,8 @@ s.outline(plot, hand)
 s.hatch(plot, hand, 1.2, 35)
 ```
 
-```sh
-uv run --extra preview --extra sculpt x2cad draw examples/sculpt-hands.py
-```
-
-![A hand deformed from an ellipse next to one built from strokes](examples/sculpt-hands.png)
-
-[The hand comparison](examples/sculpt-hands.py) builds the left hand by pulling
-an ellipse and the right one from strokes and smooth unions.
-[The tree](examples/sculpt-tree.py) adds wobbly blobs, engraved contour lines
-and occlusion by subtraction. The
-[hpgl-sculpt skill](.agents/skills/hpgl-sculpt/SKILL.md) documents the method
-for agents.
+The [hpgl-sculpt skill](.agents/skills/hpgl-sculpt/SKILL.md) documents the
+method for agents.
 
 ## Render and compare
 
@@ -349,10 +316,10 @@ Use `render` for one PNG or `compare` to pair HPGL with SVG or DXF.
 Put the original file first.
 
 ```sh
-uv run --extra preview x2cad render examples/line-art.svg -o before.png
-uv run --extra preview x2cad render examples/line-art.hgl -o after.png --page-size-mm 60 40
-uv run --extra preview x2cad compare examples/line-art.svg examples/line-art.hgl --output-dir comparison
-uv run --extra preview x2cad compare examples/line-art.hgl examples/roundtrip.svg --page-size-mm 60 40 --output-dir reverse-comparison
+uv run --extra preview x2cad render tests/fixtures/drawings/line-art.svg -o before.png
+uv run --extra preview x2cad render tests/fixtures/drawings/line-art.hgl -o after.png --page-size-mm 60 40
+uv run --extra preview x2cad compare tests/fixtures/drawings/line-art.svg tests/fixtures/drawings/line-art.hgl --output-dir comparison
+uv run --extra preview x2cad compare tests/fixtures/drawings/line-art.hgl tests/fixtures/drawings/roundtrip.svg --page-size-mm 60 40 --output-dir reverse-comparison
 ```
 
 Previews default to 300 DPI. Use `--dpi` to change resolution and `--grid-mm 10`
@@ -386,7 +353,7 @@ separately. For pages above 64 million pixels, lower the DPI.
 from pathlib import Path
 from x2cad import compare_files, hpgl_to_svg, render_hpgl, svg_to_hpgl
 
-source = Path("examples/line-art.svg")
+source = Path("tests/fixtures/drawings/line-art.svg")
 hpgl = svg_to_hpgl(source.read_text(encoding="utf-8"))
 Path("drawing.hgl").write_bytes(hpgl)
 reconstructed = hpgl_to_svg(hpgl, page_size_mm=(60, 40))
