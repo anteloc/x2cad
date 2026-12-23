@@ -34,9 +34,9 @@ def _image_modules():
     return Image, ImageChops, ImageDraw
 
 
-def _pixel_size(frame: Frame, dpi: int) -> tuple[int, int]:
-    if not isinstance(dpi, int) or isinstance(dpi, bool) or dpi <= 0:
-        raise ConversionError("DPI must be a positive integer")
+def _pixel_size(frame: Frame, dpi: float) -> tuple[int, int]:
+    if not math.isfinite(dpi) or dpi <= 0:
+        raise ConversionError("DPI must be a positive number")
 
     # Subtracting padded bounds can put a half-pixel just below the rounding threshold.
     def pixels(mm):
@@ -44,7 +44,10 @@ def _pixel_size(frame: Frame, dpi: int) -> tuple[int, int]:
 
     size = pixels(frame.width), pixels(frame.height)
     if size[0] * size[1] > MAX_PIXELS:
-        raise PreviewError("Preview exceeds 64 million pixels; lower the DPI or page size")
+        raise PreviewError(
+            "Image exceeds 64 million pixels. Lower its DPI, scale or size. "
+            "to-img fits a drawing of any size to 3000 pixels by default"
+        )
     return size
 
 
@@ -100,15 +103,16 @@ def _rounded_rectangles(root: ET.Element):
         )
 
 
-def _svg_image(svg: str, frame: Frame | None, dpi: int):
-    Image, _, _ = _image_modules()
+def _svg_image(svg: str, frame: Frame | None, dpi: float):
     prepared, source_frame = prepare_svg(svg)
+    return _prepared_svg_image(prepared, source_frame, frame or source_frame, dpi), source_frame
+
+
+def _prepared_svg_image(prepared: ET.Element, source_frame: Frame, frame: Frame, dpi: float):
+    Image, _, _ = _image_modules()
     _rounded_rectangles(prepared)
-    size = _pixel_size(source_frame, dpi)
-    if frame is not None:
-        size = _pixel_size(frame, dpi)
-    else:
-        frame = source_frame
+    _pixel_size(source_frame, dpi)
+    size = _pixel_size(frame, dpi)
     cairosvg = _cairosvg()
     try:
         # CSS layout stays at 96 ppi. Target DPI changes raster scale, not CSS units.
@@ -126,7 +130,7 @@ def _svg_image(svg: str, frame: Frame | None, dpi: int):
             round((frame.y + frame.height - source_frame.height) * dpi / 25.4),
         )
         canvas.paste(source, offset, source)
-        return canvas, source_frame
+        return canvas
     except (ValueError, OSError) as exc:
         raise PreviewError(f"SVG renderer failed: {exc}") from exc
 
@@ -384,7 +388,7 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
     return drawing, drawing.ink_frame()
 
 
-def _dxf_player(data: bytes, dxf_units: str | None):
+def _dxf_player(data: bytes, dxf_units: str | None, default_units: str | None = None):
     """Render native DXF entities via ezdxf's frontend independently of read_dxf."""
     try:
         import pymupdf  # noqa: F401
@@ -393,7 +397,7 @@ def _dxf_player(data: bytes, dxf_units: str | None):
         raise PreviewError(install_hint("preview")) from exc
     from .dxf import dxf_errors, load_dxf, plot_context, visible_entities
 
-    doc, scale = load_dxf(data, dxf_units)
+    doc, scale = load_dxf(data, dxf_units, default_units)
     with dxf_errors():
         ctx = plot_context(doc)
         backend = recorder.Recorder()
@@ -408,11 +412,16 @@ def _dxf_player(data: bytes, dxf_units: str | None):
             check_point(point)
         return points
 
+    player = backend.player()
+    extent = max(player.bbox().size, default=0) if player.bbox().has_data else 0
+    # Small drawings need finer curves, as an image can enlarge them to thousands of pixels.
+    tolerance = min(0.005 / scale, extent / 20_000) or 0.005 / scale
+
     def flatten(path):
-        return mm(path.flattening(0.005 / scale))
+        return mm(path.flattening(tolerance))
 
     items = []
-    for record, style in backend.player().recordings():
+    for record, style in player.recordings():
         pen = Pen(tuple(bytes.fromhex(style.color[1:7])), style.lineweight)
         if isinstance(record, recorder.PointsRecord):
             points = mm(record.points.vertices())
@@ -428,12 +437,12 @@ def _dxf_player(data: bytes, dxf_units: str | None):
     return Drawing(items).require_ink(), scale
 
 
-def _hpgl_image(hpgl: bytes, frame: Frame | None, dpi: int):
+def _hpgl_image(hpgl: bytes, frame: Frame | None, dpi: float):
     drawing, ink_frame = _hpgl_player(hpgl, frame)
     return _drawing_image(drawing, frame or ink_frame, dpi), ink_frame
 
 
-def _drawing_image(drawing: Drawing, frame: Frame, dpi: int):
+def _drawing_image(drawing: Drawing, frame: Frame, dpi: float):
     Image, _, _ = _image_modules()
     size = _pixel_size(frame, dpi)
     import pymupdf
@@ -478,7 +487,7 @@ def _drawing_image(drawing: Drawing, frame: Frame, dpi: int):
             document.update_stream(
                 stream, f"{MITER_LIMIT} M\n".encode() + document.xref_stream(stream)
             )
-            pixmap = page.get_pixmap(dpi=dpi, alpha=False)
+            pixmap = page.get_pixmap(matrix=pymupdf.Matrix(dpi / 72, dpi / 72), alpha=False)
             image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
         # PDF pixels use ceil; fix the shared pixel-grid boundary without rescaling ink.
         canvas = Image.new("RGB", size, "white")

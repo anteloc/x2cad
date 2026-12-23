@@ -10,12 +10,15 @@ from . import (
     Plot,
     compare_files,
     dxf_to_hpgl,
+    dxf_to_img,
     hpgl_to_dxf,
+    hpgl_to_img,
     hpgl_to_svg,
     render_dxf,
     render_hpgl,
     render_svg,
     svg_to_hpgl,
+    svg_to_img,
 )
 from .errors import ConversionError
 from .geometry import Drawing, Frame
@@ -36,11 +39,11 @@ def _page_option(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def _units_option(parser):
+def _units_option(parser, required_for="unitless input"):
     parser.add_argument(
         "--dxf-units",
         choices=("mm", "cm", "m", "in", "ft"),
-        help="Override DXF drawing units. Required for unitless input.",
+        help=f"Override DXF drawing units. Required for {required_for}.",
     )
 
 
@@ -52,6 +55,54 @@ def _grid_option(parser: argparse.ArgumentParser, default: float | None) -> None
         metavar="SPACING",
         help="Draw a labeled millimeter grid under the drawing at this spacing",
     )
+
+
+def _scale(text: str) -> float:
+    """Read a drawing scale such as 1:50, or its value, 0.02."""
+    size, _, real = text.partition(":")
+    try:
+        return float(size) / float(real or 1)
+    except (ValueError, ZeroDivisionError):
+        raise argparse.ArgumentTypeError(f"expected a scale such as 1:50, got {text!r}") from None
+
+
+def _image_options(parser: argparse.ArgumentParser) -> None:
+    for side, other in (("width", "height"), ("height", "width")):
+        parser.add_argument(
+            f"--{side}-px",
+            type=int,
+            metavar="PIXELS",
+            help=f"Set the image {side}. The {other} follows, unless you set it too: "
+            "then the drawing is centered on an image of that exact size. "
+            "By default, the longer side is 3000 pixels.",
+        )
+    parser.add_argument(
+        "--scale",
+        type=_scale,
+        help="Set the size by scale instead, such as 1:50, for an image to print at --dpi",
+    )
+    parser.add_argument(
+        "--dpi", type=int, help="Pixels per inch of the printed image, for --scale (default: 300)"
+    )
+
+
+def _to_png(args: argparse.Namespace) -> bytes:
+    kind = file_format(args.input)
+    if args.dxf_units and kind != "dxf":
+        raise ConversionError("--dxf-units requires a DXF file")
+    options = {"dpi": args.dpi, "page_size_mm": args.page_size_mm}
+    if args.command == "to-img":
+        if args.output.suffix.lower() != ".png":
+            raise ConversionError("to-img writes PNG images. Name the output .png")
+        options |= {"width_px": args.width_px, "height_px": args.height_px, "scale": args.scale}
+        convert = {"svg": svg_to_img, "dxf": dxf_to_img, "hpgl": hpgl_to_img}[kind]
+    else:
+        options["grid_mm"] = args.grid_mm
+        convert = {"svg": render_svg, "dxf": render_dxf, "hpgl": render_hpgl}[kind]
+    if kind == "dxf":
+        options["dxf_units"] = args.dxf_units
+    data = args.input.read_bytes()
+    return convert(data.decode("utf-8") if kind == "svg" else data, **options)
 
 
 def _script_plot(script: Path) -> Plot:
@@ -244,7 +295,8 @@ def main(argv: list[str] | None = None) -> None:
         ("to-hpgl", "Convert SVG or DXF to raw HPGL"),
         ("to-dxf", "Convert raw HPGL to DXF (requires dxf extra)"),
         ("to-svg", "Convert raw HPGL to SVG"),
-        ("render", "Render SVG, DXF or HPGL to PNG (requires preview extra)"),
+        ("to-img", "Convert SVG, DXF or HPGL to a PNG image of any size (requires preview extra)"),
+        ("render", "Render SVG, DXF or HPGL to PNG at true size (requires preview extra)"),
     ):
         command = subcommands.add_parser(name, help=description)
         command.add_argument("input", type=Path)
@@ -257,6 +309,9 @@ def main(argv: list[str] | None = None) -> None:
                 type=float,
                 help="Draw solid fills with parallel pen strokes at this spacing in mm",
             )
+        if name == "to-img":
+            _units_option(command, "unitless input with a page size, a scale or a DPI")
+            _image_options(command)
         if name == "render":
             _units_option(command)
             command.add_argument("--dpi", type=int, default=300)
@@ -337,16 +392,7 @@ def main(argv: list[str] | None = None) -> None:
                 raise ConversionError("to-svg requires HPGL input")
             result = hpgl_to_svg(args.input.read_bytes(), page_size_mm=args.page_size_mm).encode()
         else:
-            kind = file_format(args.input)
-            opts = {"dpi": args.dpi, "page_size_mm": args.page_size_mm, "grid_mm": args.grid_mm}
-            if args.dxf_units and kind != "dxf":
-                raise ConversionError("--dxf-units requires a DXF file")
-            if kind == "dxf":
-                result = render_dxf(args.input.read_bytes(), dxf_units=args.dxf_units, **opts)
-            elif kind == "svg":
-                result = render_svg(args.input.read_text(encoding="utf-8"), **opts)
-            else:
-                result = render_hpgl(args.input.read_bytes(), **opts)
+            result = _to_png(args)
         atomic_write(args.output, result)
     except (ConversionError, OSError, UnicodeError) as exc:
         print(f"x2cad: {exc}", file=sys.stderr)

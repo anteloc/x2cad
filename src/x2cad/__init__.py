@@ -4,6 +4,7 @@ from .dsl import Plot
 from .errors import ConversionError, PreviewError, UnsupportedFeatureError
 from .geometry import Frame
 from .hpgl import read_hpgl, write_hpgl
+from .image import dxf_to_img, hpgl_to_img, svg_to_img
 from .preview import compare_files, render_dxf, render_hpgl, render_svg
 from .svg import read_svg, write_svg
 
@@ -14,12 +15,15 @@ __all__ = [
     "UnsupportedFeatureError",
     "compare_files",
     "dxf_to_hpgl",
+    "dxf_to_img",
     "hpgl_to_dxf",
+    "hpgl_to_img",
     "hpgl_to_svg",
     "render_dxf",
     "render_hpgl",
     "render_svg",
     "svg_to_hpgl",
+    "svg_to_img",
 ]
 
 

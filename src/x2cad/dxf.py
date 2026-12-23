@@ -49,8 +49,13 @@ def dxf_errors():
 
 
 @dxf_errors()
-def load_dxf(data: bytes, dxf_units: str | None = None) -> tuple[ezdxf.document.Drawing, float]:
-    """Return model data and mm per unit, inspecting the actual file before ezdxf adds defaults."""
+def load_dxf(
+    data: bytes, dxf_units: str | None = None, default_units: str | None = None
+) -> tuple[ezdxf.document.Drawing, float]:
+    """Return model data and mm per unit, inspecting the actual file before ezdxf adds defaults.
+
+    `default_units` apply to a file that declares none.
+    """
     if data.startswith(b"AutoCAD Binary DXF"):
         raise UnsupportedFeatureError("Binary DXF is unsupported. Export ASCII DXF")
     # Without newline translation, ezdxf reads a file with CR LF line endings as empty.
@@ -63,6 +68,8 @@ def load_dxf(data: bytes, dxf_units: str | None = None) -> tuple[ezdxf.document.
         raise UnsupportedFeatureError(f"Unsupported DXF version {info.version}")
     doc = ezdxf.read(StringIO(data.decode(info.encoding)))
     name = dxf_units if dxf_units is not None else _DECLARED.get(info.insert_units)
+    if name is None and not info.insert_units:
+        name = default_units
     if name in _UNIT_MM:
         return doc, _UNIT_MM[name]
     if name is None and info.insert_units > 0:

@@ -1,6 +1,6 @@
 ---
 name: x2cad-sculpt
-description: 'Draw organic, irregular or artistic shapes (hands, figures, animals, trees, leaves, clouds, landscapes) as HP-GL/2 by writing Python with the x2cad sculpt DSL: signed distance field shapes built from strokes and blobs, blended with smooth unions, warped with pull and wobble, and rendered as outlines, hatching or engraved contour lines on a Plot. Use when asked to draw, sketch or illustrate something that is not geometric or technical as HPGL or for a pen plotter. For exact geometry (plans, technical drawings, diagrams) use the x2cad-dsl skill instead.'
+description: 'Draw organic, irregular or artistic shapes (hands, figures, animals, trees, leaves, clouds, landscapes) as HP-GL/2 by writing Python with the x2cad sculpt DSL: signed distance field shapes built from strokes and blobs, blended with smooth unions, warped with pull and wobble, and rendered as outlines, hatching or engraved contour lines on a Plot. Use when asked to draw, sketch or illustrate something that is not geometric or technical as HPGL, a PNG image or for a pen plotter. For exact geometry (plans, technical drawings, diagrams) use the x2cad-dsl skill instead.'
 ---
 
 # Sculpt organic shapes into HP-GL/2
@@ -16,7 +16,7 @@ This needs the `preview` and `sculpt` extras: see [Set up](../x2cad-dsl/SKILL.md
 ```sh
 uv run x2cad draw out/name/name.py
 ```
-View `name.png` and `name-grid.png`, fix the script and run it again. The grid labels page millimeters with Y up, which is the same coordinate system as the shapes.
+View `name.png` and `name-grid.png`, fix the script and run it again. The grid labels page millimeters with Y up, which is the same coordinate system as the shapes. If the user wants an image, see [Deliver a PNG image](../x2cad-dsl/SKILL.md#deliver-a-png-image).
 
 For engineering drawings, combine sculpted outlines with the [x2cad-drafting skill](../x2cad-drafting/SKILL.md), such as for the body of a car.
 

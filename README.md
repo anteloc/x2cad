@@ -45,6 +45,7 @@ later for the skills. Run these in your project:
 | Make [engineering drawings](#engineering-drawings) | `cad`, only for views of 3D models | [x2cad-drafting](skills/x2cad-drafting/SKILL.md) |
 | Design [LEGO builds](#lego-schematics) | `bricks` | [x2cad-bricks](skills/x2cad-bricks/SKILL.md) |
 | [Sculpt organic shapes](#sculpt-organic-shapes) | `sculpt` | [x2cad-sculpt](skills/x2cad-sculpt/SKILL.md) |
+| Convert to [PNG images](#png-images) | `preview` | |
 | [Preview and compare](#render-and-compare) as PNG | `preview` | |
 | Convert [DXF files](#dxf-exchange) | `dxf`, which `preview` includes | |
 
@@ -134,6 +135,22 @@ Curves become segments and labels become outlines.
 See the [DXF guide](docs/dxf.md) for units, supported entities, Python usage
 and verification. Inspect the [plate](artifacts/dxf/plate.png) and
 [bearing bracket](artifacts/dxf/bracket.png) comparisons.
+
+## PNG images
+
+`to-img` converts SVG, DXF or HPGL to a PNG image. The longer side has 3000 pixels
+unless you set a size or a scale, so a small icon and the plan of a building both
+give a readable image. It needs the `preview` extra, and SVG input also needs
+[Cairo](#render-and-compare).
+
+```sh
+uv run --extra preview x2cad to-img tests/fixtures/drawings/compass.svg -o compass.png
+uv run --extra preview x2cad to-img tests/fixtures/drawings/plate.dxf -o plate.png --width-px 1200
+uv run --extra preview x2cad to-img tests/fixtures/drawings/plate.dxf -o print.png --dxf-units mm --scale 1:2 --dpi 300
+```
+
+See the [image guide](docs/images.md) for exact sizes, page margins, line widths and
+the Python functions.
 
 ## Pens and color
 

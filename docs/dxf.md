@@ -22,6 +22,7 @@ uv run --extra preview x2cad compare tests/fixtures/drawings/plate.dxf plate.hgl
 - The converter reads `$INSUNITS` from the original header. Supply
   `--dxf-units mm`, `cm`, `m`, `in` or `ft` to override it. Unknown or absent
   units require an explicit choice. This also applies to render and compare.
+  [`to-img`](images.md) needs no units unless you set a page size, a scale or a DPI.
 - Coordinates retain the CAD origin and signs. Without a page, previews fit
   visible ink. Both comparison images use the first drawing's frame, so
   moving a part shows up in the differences. The report records
