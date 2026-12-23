@@ -8,6 +8,7 @@ The converter supports curves, [repeated SVG elements styled with CSS](docs/svg-
 [colored pens](#pens-and-color), [filled shapes and hatching](#solid-fills-and-hatching)
 and [outlined text](docs/text.md).
 You can also [draw HP-GL/2 with Python](#draw-with-python), a loop built for agents,
+[design LEGO builds](#lego-schematics) as plans and sections,
 and [sculpt organic shapes](#sculpt-organic-shapes) for artistic drawings.
 See the [feature matrix and measured results](docs/feasibility.md) and
 [tested exports from Cairo, Chiplotle3 and vpype](docs/interoperability.md).
@@ -273,6 +274,49 @@ uv run --extra preview --extra cad x2cad draw tests/fixtures/drawings/cad-bracke
 
 ![A bearing bracket in front, top, section and isometric views from one 3D model](artifacts/cad-bracket.png)
 
+## LEGO schematics
+
+With the `bricks` extra, `x2cad.bricks` draws LEGO builds as schematics, for people
+who build them with physical bricks or for agents that need a 2D draft first. It
+places real [LDraw](https://www.ldraw.org) parts and `.ldr` or `.mpd` models once, then
+draws floor plans, facades, sections, layers and parts lists from that one design. The
+build is in LDU, LDraw's unit (a stud is 20 wide and a brick 24 high), and views are
+drawn to scale.
+
+```python
+from x2cad import bricks as b
+
+wall = [b.part("3001", (x, -24, 0), "red") for x in (40, 120, 200)]
+wall += [b.part("3001", (x, -48, 0), "white") for x in (80, 160)]
+front = b.View(plot, (30, 160), 1 / 2, look="front")
+front.stud_grid(wall)
+front.draw(wall, fill=True)
+front.linear((0, 0), (240, 0), -10, axis="x")  # Writes 240
+b.parts_list(plot, (250, 280), wall)
+```
+
+![A LEGO townhouse with facade, side, floor plan, courses, isometric view and parts list](examples/brick-townhouse/brick-townhouse.png)
+
+```sh
+uv run --extra preview --extra bricks x2cad draw examples/brick-townhouse/brick-townhouse.py -o out/brick-townhouse/brick-townhouse.hgl
+uv run --extra bricks x2cad parts technic beam 5
+```
+
+It needs the LDraw parts library. If you have BrickLink Studio, it uses Studio's. If not,
+download [complete.zip](https://library.ldraw.org/library/updates/complete.zip) and unzip
+it in your home folder, or set `LDRAWDIR` to the folder that holds `parts/` and `p/`.
+
+See the [townhouse](examples/brick-townhouse/brick-townhouse.py) and
+[piston engine](examples/piston-engine/piston-engine.py) examples. The
+[hpgl-bricks skill](.agents/skills/hpgl-bricks/SKILL.md) documents the API and LEGO
+design practice for agents.
+
+Parts are read with [ldraw2svg](https://github.com/anteloc/ldraw2svg), included under
+its [MIT license](src/x2cad/_vendor/ldraw2svg.LICENSE). The example drawings show parts from
+the LDraw Parts Library, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+LEGO® is a trademark of the LEGO Group, which does not sponsor, authorize or endorse
+this project.
+
 ## Sculpt organic shapes
 
 The sculpt DSL handles irregular, artistic forms. Shapes are signed distance
@@ -377,7 +421,7 @@ destination. A write failure during comparison can leave a subset of the six fil
 ## Development and validation
 
 ```sh
-uv sync --extra dxf --extra sculpt --extra cad
+uv sync --extra dxf --extra sculpt --extra cad --extra bricks
 uv run --no-sync pytest -m 'not preview'
 uv run ruff check src tests tools
 uv run ruff format --check src tests tools
@@ -396,6 +440,9 @@ or Ubuntu, install them with the following command.
 ```sh
 sudo apt-get install hp2xx librsvg2-bin
 ```
+
+The bricks tests bring their own small parts library. Those that compare real parts with
+ldraw2svg skip if the LDraw library is not installed, as in CI.
 
 Each reference test skips locally if its executable is absent. CI installs
 and requires both. The macOS verification used GNU hp2xx 3.4.4 and librsvg 2.62.0.

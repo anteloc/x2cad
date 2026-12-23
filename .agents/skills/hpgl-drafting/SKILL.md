@@ -61,6 +61,7 @@ Run `uv run --extra preview x2cad draw out/name/name.py`, with the script in its
 | --- | --- |
 | `drafting` | The sheet, views at a scale, dimensions, leaders, balloons, tables, title block, and the conventional symbols |
 | `cad` | Parts with a real 3D form whose views must agree: exact projections, hidden lines, sections, and occlusion between parts, such as a brake disc seen through wheel spokes |
+| `bricks` (the [hpgl-bricks skill](../hpgl-bricks/SKILL.md)) | LEGO builds: plans, elevations, sections and parts lists from real LDraw parts, in LDU |
 | `Plot` (the [hpgl-dsl skill](../hpgl-dsl/SKILL.md)) | Exact 2D geometry that has no model: simple outlines, hidden internals, glazing, lamps, center lines |
 | `sculpt` (the [hpgl-sculpt skill](../hpgl-sculpt/SKILL.md)) | Free-form outlines that are hard to model as solids: car bodies, seats, castings, ducts |
 

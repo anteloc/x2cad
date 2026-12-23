@@ -3,7 +3,7 @@ name = "x2cad"
 version = "0.1.0"
 description = "Convert SVG and DXF drawings to and from HP-GL/2 plotter graphics"
 readme = "README.md"
-license-files = ["LICENSE", "CC-BY-SA-4.0"]
+license-files = ["LICENSE", "CC-BY-SA-4.0", "src/x2cad/_vendor/ldraw2svg.LICENSE"]
 authors = [
     { name = "anteloc", email = "6914284+anteloc@users.noreply.github.com" }
 ]
@@ -40,6 +40,10 @@ sculpt = [
 cad = [
     "build123d>=0.14,<0.15",
 ]
+bricks = [
+    "numpy>=2,<3",
+    "shapely>=2.1,<3",
+]
 
 [build-system]
 requires = ["uv_build>=0.9.3,<0.10.0"]
@@ -54,7 +58,7 @@ markers = [
 
 [tool.ruff]
 line-length = 100
-extend-exclude = [".agents"]
+extend-exclude = [".agents", "src/x2cad/_vendor"]
 
 [dependency-groups]
 dev = [

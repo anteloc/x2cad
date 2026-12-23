@@ -113,6 +113,7 @@ class Plot:
         self._section = None  # The id of the section being drawn, for the summary's checks.
         self._labels: list[Label] = []
         self._annotations: list[Annotation] = []
+        self._warnings: list[str] = []  # From drawing modules, for the summary.
 
     def comment(self, text: str, *, id: str | None = None) -> None:
         """Start a section: a CO comment on its own line names the commands that follow.
@@ -190,10 +191,14 @@ class Plot:
         start, *rest = _xy(points, 2, "line")
         self._body.append(f"{self._restart()}PU{start};PD{','.join(rest)};PU;")
 
-    def polygon(self, points, *, fill: bool = False, outline: bool = True) -> None:
-        """Draw a closed shape through three or more points."""
+    def polygon(self, points, *, holes=(), fill: bool = False, outline: bool = True) -> None:
+        """Draw a closed shape through three or more points, with any holes left unfilled."""
         start, *rest = _xy(points, 3, "polygon")
-        self._area(f"PU{start};PM0;PD{','.join(rest)};PM2;", "FP;", "EP;", fill, outline)
+        shape = f"PU{start};PM0;PD{','.join(rest)};"
+        for hole in holes:
+            start, *rest = _xy(hole, 3, "polygon hole")
+            shape += f"PM1;PU{start};PD{','.join(rest)};"
+        self._area(f"{shape}PM2;", "FP;", "EP;", fill, outline)
 
     def rect(self, corner, size, *, fill: bool = False, outline: bool = True) -> None:
         """Draw a rectangle from a corner with (width, height). Negative sizes extend left/down."""
@@ -310,6 +315,10 @@ class Plot:
         """Record a leader or dimension line, which drawing modules add, for the checks."""
         self._annotations.append(Annotation(kind, tuple(a), tuple(b), self._section))
 
+    def _warning(self, text: str) -> None:
+        """Record a problem that a drawing module found, for the summary."""
+        self._warnings.append(f"{text} in {self._section}" if self._section else text)
+
     def _area(self, setup: str, fill_command: str, outline_command: str, fill, outline) -> None:
         if not fill and not outline:
             raise ConversionError("Draw the shape with fill=True, outline=True or both")
@@ -347,5 +356,6 @@ class Plot:
         ):
             if overflow > 0.01:
                 lines.append(f"WARNING: ink extends {overflow:.1f} mm past the {edge} edge")
+        lines += [f"WARNING: {text}" for text in self._warnings]
         lines += warnings(self._labels, self._annotations, data)
         return "\n".join(lines)

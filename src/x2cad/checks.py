@@ -9,7 +9,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from itertools import combinations, pairwise
 
-from .geometry import Trace, segments_cross
+from .geometry import Fill, Trace, segments_cross
 from .hpgl import ENCODING, interpret
 from .sections import Program
 
@@ -81,7 +81,7 @@ def _cells(points):
 
 
 def _clip(label: Label, a, b):
-    """The part of segment a-b inside the label's box, as a point and a length, or None."""
+    """The ends of the part of segment a-b inside the label's box, or None."""
     (u0, v0), (u1, v1) = label.local(a), label.local(b)
     lo_u, lo_v, hi_u, hi_v = label.bounds()
     t0, t1 = 0.0, 1.0  # Liang-Barsky clipping in the label's frame.
@@ -100,9 +100,7 @@ def _clip(label: Label, a, b):
             t1 = min(t1, q / p)
     if t1 - t0 <= 0:
         return None
-    length = (t1 - t0) * math.dist(a, b)
-    t = (t0 + t1) / 2
-    return (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])), length
+    return tuple((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])) for t in (t0, t1))
 
 
 def _separated(p, q) -> bool:
@@ -117,17 +115,31 @@ def _separated(p, q) -> bool:
     return False
 
 
-def _segments(data: bytes):
-    """Every drawn line segment with the id of the section that draws it."""
+def _covers(fill: Fill, point) -> bool:
+    x, y = point
+    winding = 0
+    for ring in fill.contours:
+        for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]):
+            if (y0 <= y) != (y1 <= y) and x < x0 + (y - y0) / (y1 - y0) * (x1 - x0):
+                winding += 1 if y1 > y0 else -1
+    return bool(winding % 2 if fill.rule == "evenodd" else winding)
+
+
+def _ink(data: bytes):
+    """Every drawn line segment, with the id of the section that draws it and the number of
+    solid fills drawn before it, and all the solid fills."""
     program = Program.read(data)
     parts = [(None, interpret(program.preamble.encode(ENCODING)).items)]
     parts += [(s.id, program.items(s)) for s in program.sections if s.draws]
+    segments, fills = [], []
     for section, items in parts:
         for item in items:
             if isinstance(item, Trace):
-                for a, b in pairwise(item.points):
-                    if a != b:
-                        yield section, a, b
+                below = len(fills)
+                segments += [(section, below, a, b) for a, b in pairwise(item.points) if a != b]
+            else:
+                fills.append(item)
+    return segments, fills
 
 
 def warnings(labels: list[Label], annotations: list[Annotation], data: bytes) -> list[str]:
@@ -156,19 +168,24 @@ def warnings(labels: list[Label], annotations: list[Annotation], data: bytes) ->
                 f'text "{p.text}"{_in(p.section)} overlaps "{q.text}"{_in(q.section)} '
                 f"at {_where(p.box()[0])}"
             )
-    # Lines through text.
+    # Lines through text, unless a later fill covers them.
+    segments, fills = _ink(data)
     lines = defaultdict(list)
-    for k, segment in enumerate(segments := list(_segments(data))):
-        for cell in _cells(segment[1:]):
+    for k, (_, _, *segment) in enumerate(segments):
+        for cell in _cells(segment):
             lines[cell].append(k)
     for label in labels:
         near = sorted({k for cell in _cells(label.box()) for k in lines.get(cell, ())})
         crossing = {}
         for k in near:
-            section, a, b = segments[k]
+            section, below, a, b = segments[k]
             hit = _clip(label, a, b)
-            if hit and hit[1] > 0.05:
-                crossing.setdefault(section, hit[0])
+            if not hit or math.dist(*hit) <= 0.05 or section in crossing:
+                continue
+            middle = ((hit[0][0] + hit[1][0]) / 2, (hit[0][1] + hit[1][1]) / 2)
+            above = fills[below:]
+            if not all(any(_covers(f, p) for f in above) for p in (*hit, middle)):
+                crossing[section] = middle
         if crossing:
             named = [s for s in crossing if s]
             owners = f" of {', '.join(named)}" if named else ""

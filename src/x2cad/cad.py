@@ -12,7 +12,7 @@ try:
 except ImportError as exc:  # pragma: no cover - depends on the environment
     raise ImportError("Install the cad extra: pip install 'x2cad[cad]'") from exc
 
-from .drafting import View, _solid
+from .drafting import HATCH_ANGLES, View, _solid
 from .errors import ConversionError
 from .geometry import Fill, Pen
 from .polygons import hatch as hatch_lines
@@ -26,7 +26,6 @@ LOOKS = {
     "left": ((1, 0, 0), (0, 0, 1)),  # Seen from the left of the model.
     "right": ((-1, 0, 0), (0, 0, 1)),
 }
-HATCH_ANGLES = (45, -45, 30, -30, 60, -60)  # Adjacent parts get different directions.
 STEP = 0.4  # Sheet millimeters between points of curves without a native HP-GL/2 form.
 
 

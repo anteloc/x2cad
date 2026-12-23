@@ -20,6 +20,7 @@ from .geometry import Frame, segments_cross
 THICK, THIN = 1, 2  # Default pens: visible outlines and frames; dimensions, symbols and text.
 LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"  # Zone letters skip I and O.
 ARROW_HALF_ANGLE = math.radians(15)  # A closed, filled arrowhead with a 30° point.
+HATCH_ANGLES = (45, -45, 30, -30, 60, -60)  # Adjacent parts get different directions.
 
 
 def pens(plot: Plot, group: float = 0.5, *, thick: int = THICK, thin: int = THIN) -> None:
@@ -69,6 +70,8 @@ class View:
     Dimensions measure the model, so their values are model millimeters.
     """
 
+    unit = 1.0  # Millimeters per model unit, for models drawn in other units.
+
     def __init__(self, plot: Plot, origin, scale: float = 1, *, size=2.5, thick=THICK, thin=THIN):
         if not isinstance(plot, Plot):
             raise ConversionError("View needs a Plot")
@@ -82,13 +85,13 @@ class View:
         """The sheet point of a model point, given as (x, y) or as x, y."""
         if y is None:
             x, y = x
-        return (self.origin[0] + x * self.scale, self.origin[1] + y * self.scale)
+        return (self.origin[0] + self.length(x), self.origin[1] + self.length(y))
 
     def points(self, points) -> list:
         return [self(p) for p in points]
 
     def length(self, value: float) -> float:
-        return value * self.scale
+        return value * self.unit * self.scale
 
     @property
     def ratio(self) -> str:
@@ -109,7 +112,7 @@ class View:
     # Dimensions
 
     def _value(self, sheet_length: float, text: str, decimals: int) -> str:
-        return text.replace("{}", _number(sheet_length / self.scale, decimals))
+        return text.replace("{}", _number(sheet_length / self.length(1), decimals))
 
     def _dimension_line(self, a, b, text, *, arrows=(True, True), text_inside=None, at=0.5):
         """Draw a dimension line from a to b with arrowheads, and its text above it at the

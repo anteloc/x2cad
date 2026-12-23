@@ -215,6 +215,26 @@ def _sections(args: argparse.Namespace) -> None:
         print(f"wrote {output}\n{_changes(diff(program, new, page), new)}")
 
 
+def _parts(args: argparse.Namespace) -> None:
+    try:
+        from . import bricks
+    except ImportError as exc:
+        raise ConversionError(str(exc)) from exc
+    found = bricks.search(" ".join(args.query))
+    if not found:
+        raise ConversionError("No part has all those words. Try fewer, or other names")
+    rows = [("PART", "NAME", "SIZE X Y Z", "FROM ITS ORIGIN, IN LDU WITHOUT STUDS")]
+    for number, name in found[: args.limit]:
+        low, high = bricks.bounds(bricks.part(number, (0, 0, 0)))
+        size = " x ".join(f"{b - a:g}" for a, b in zip(low, high))
+        rows.append((number, name, size, ", ".join(f"{a:g} to {b:g}" for a, b in zip(low, high))))
+    widths = [max(map(len, column)) for column in zip(*rows)]
+    for row in rows:
+        print("  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip())
+    if len(found) > args.limit:
+        print(f"and {len(found) - args.limit} more: add words, or raise --limit")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Convert SVG and DXF drawings to and from raw HP-GL/2."
@@ -262,6 +282,13 @@ def main(argv: list[str] | None = None) -> None:
     draw.add_argument("--dpi", type=int, default=150)
     _grid_option(draw, 10)
     _sections_parser(subcommands)
+    parts = subcommands.add_parser(
+        "parts",
+        help="Find LEGO parts in the LDraw library by the words in their names "
+        "(requires bricks extra)",
+    )
+    parts.add_argument("query", nargs="+", help="Such as: technic beam 5")
+    parts.add_argument("--limit", type=int, default=20)
     args = parser.parse_args(argv)
     # Run the script outside the error handler: its traceback locates the mistake.
     plot = _script_plot(args.script) if args.command == "draw" else None
@@ -271,6 +298,9 @@ def main(argv: list[str] | None = None) -> None:
             return
         if args.command == "sections":
             _sections(args)
+            return
+        if args.command == "parts":
+            _parts(args)
             return
         if args.command == "compare":
             compare_files(

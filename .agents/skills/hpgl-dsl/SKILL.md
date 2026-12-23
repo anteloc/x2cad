@@ -7,7 +7,7 @@ description: 'Draw pictures as HP-GL/2 plotter files by writing Python with the 
 
 Write a Python script that builds a `Plot`. The `draw` command runs it, writes the HP-GL/2 program and renders two PNGs for you to inspect. Each `Plot` call emits one to three native HP-GL/2 commands, so the `.hgl` file is a readable trace of your code.
 
-For organic or artistic shapes such as hands, figures, trees or landscapes, use the [hpgl-sculpt skill](../hpgl-sculpt/SKILL.md). For engineering drawings with sheets, dimensions, sections and parts lists, use the [hpgl-drafting skill](../hpgl-drafting/SKILL.md). Both build on this `Plot`.
+For organic or artistic shapes such as hands, figures, trees or landscapes, use the [hpgl-sculpt skill](../hpgl-sculpt/SKILL.md). For engineering drawings with sheets, dimensions, sections and parts lists, use the [hpgl-drafting skill](../hpgl-drafting/SKILL.md). For LEGO builds, use the [hpgl-bricks skill](../hpgl-bricks/SKILL.md). All of them build on this `Plot`.
 
 ## The loop
 
@@ -69,7 +69,7 @@ plot = Plot(width, height)   # page size in mm; pen 1 (black, 0.35 mm) is select
 | `plot.comment("Orange sun with rays", id="sun")` | Nothing. Starts a section: labels the commands that follow on its own line of the `.hgl` file. Printable ASCII without double quotes. `id` (optional) names the section stably, as `{#sun}` at the end of the comment. | `CO` |
 | `plot.pen(n, color=None, width=None)` | Selects pen `n` (1–255) and sets its color (CSS name, `"#rrggbb"` or `(r, g, b)`) and width in mm for this pen from now on. Pens 1–7 default to black, red, green, yellow, blue, magenta, cyan at 0.35 mm. | `PC` `PW` `SP` |
 | `plot.line(p1, p2, ...)` | Open polyline | `PU` `PD` |
-| `plot.polygon([p1, p2, p3, ...], fill=False, outline=True)` | Closed polygon | `PM` `FP` `EP` |
+| `plot.polygon([p1, p2, p3, ...], holes=[[...], ...], fill=False, outline=True)` | Closed polygon, with any holes left unfilled | `PM` `FP` `EP` |
 | `plot.rect(corner, (w, h), fill=False, outline=True)` | Rectangle. Negative `w` or `h` extends left or down. | `RR` `ER` |
 | `plot.circle(center, r, fill=False, outline=True)` | Circle | `CI` |
 | `plot.arc(center, r, start, sweep)` | Arc from angle `start` through `sweep` degrees (negative is clockwise) | `AA` |
