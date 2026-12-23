@@ -356,6 +356,6 @@ class Plot:
         ):
             if overflow > 0.01:
                 lines.append(f"WARNING: ink extends {overflow:.1f} mm past the {edge} edge")
-        lines += [f"WARNING: {text}" for text in self._warnings]
+        lines += [f"WARNING: {text}" for text in dict.fromkeys(self._warnings)]
         lines += warnings(self._labels, self._annotations, data)
         return "\n".join(lines)

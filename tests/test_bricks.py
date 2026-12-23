@@ -290,6 +290,35 @@ def test_dimensions_are_in_ldu_at_any_scale():
         assert texts(v.plot) == ["80", "24", "12.5"]
 
 
+def test_dimensions_can_be_in_studs_bricks_and_plates():
+    for scale in (2, 1 / 5):
+        v = view(scale)
+        v.linear((0, 0), (12 * b.STUD, 0), -10, axis="x", text="{} = {studs} STUDS")
+        v.chain([(0, 0), (0, -7 * b.BRICK), (0, -160 - 168)], 9, axis="y", text="{bricks} BRICKS")
+        v.linear((0, 0), (0, -160), 9, text="{plates} PLATES")
+        v.linear((0, 0), (0, -104), 9, axis="y", text="{bricks}", decimals=1)
+        assert texts(v.plot)[0] == "240 = 12 STUDS"
+        assert texts(v.plot)[1:3] == ["7 BRICKS", "6.67 BRICKS"]
+        assert texts(v.plot)[3:] == ["20 PLATES", "4.3"]
+        assert not [line for line in problems(v.plot) if "measure" in line]
+    with pytest.raises(ConversionError, match="{stud}.*{studs}, {bricks}, {plates}"):
+        view().linear((0, 0), (20, 0), -10, text="{stud}")
+
+
+def test_units_on_the_wrong_side_of_a_brick_are_reported():
+    v = view()
+    v.chain([(0, 0), (60, 0), (120, 0)], -10, text="{bricks} BRICKS")
+    v.linear((0, 0), (0, -48), -10, axis="y", text="{studs} STUDS")
+    top = b.View(v.plot, (100, 50), 1, "top")
+    top.linear((0, 0), (0, 48), -10, axis="y", text="{plates}")
+    top.linear((0, 0), (0, 40), -20, axis="y", text="{studs}")  # A depth.
+    assert [line for line in problems(v.plot) if "measure" in line] == [
+        "WARNING: {bricks} measures heights, but is on a width or depth",
+        "WARNING: {studs} measures widths and depths, but is on a height",
+        "WARNING: {plates} measures heights, but is on a width or depth",
+    ]
+
+
 def test_hidden_lines_are_left_out(library):
     v = view()
     v.draw(b.part("3001", (0, 0, 0)))
@@ -439,6 +468,24 @@ def test_the_stud_grid_has_ldraw_coordinates(library):
     v = view(1 / 2, "top")
     v.stud_grid([b.part("3003", (10, -24, 0))])  # Its edges are off the multiples of 20.
     assert texts(v.plot) == ["X10", "Z-20", "Z0", "Z20"]
+
+
+def test_the_stud_grid_can_count_studs_and_bricks_or_plates(library):
+    wall = [b.part("3001", (0, -24, 0)), b.part("3001", (0, -48, 0))]
+    across = ["-2", "-1", "0", "1", "2", "X STUDS"]
+    for units, up in (
+        ("bricks", ["2", "1", "0", "BRICKS"]),
+        ("plates", ["6", "5", "4", "3", "2", "1", "0", "PLATES"]),
+    ):
+        v = view(2)  # With a line for every plate.
+        v.stud_grid(wall, units=units)
+        assert texts(v.plot) == [*across, *up]
+        assert not problems(v.plot)
+    v = view(1 / 2, "top")  # Both ways in studs, with room for every second X.
+    v.stud_grid([b.part("3001", (0, -24, 0), turn=90)], units="bricks")
+    assert texts(v.plot) == ["0", "X STUDS", "-2", "-1", "0", "1", "2", "Z STUDS"]
+    with pytest.raises(ConversionError, match="bricks.*plates"):
+        v.stud_grid(wall, units="studs")
 
 
 def test_numbers_match_the_parts_list(library):

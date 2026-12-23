@@ -2,8 +2,11 @@
 
 Everything about a build is in LDU, in LDraw's own coordinates: x to the right, y down (so up
 is negative) and z to the back, with each part at its LDraw origin. A stud is 20 LDU wide, a
-brick 24 high and a plate 8. Only the sheet is in millimeters. Needs the bricks extra, and the
-LDraw parts library, which it finds in LDRAWDIR or the usual folders.
+brick 24 high and a plate 8. To count in those, place parts with STUD, BRICK and PLATE, and
+write {studs}, {bricks} or {plates} in dimensions. Only the sheet is in millimeters.
+
+Needs the bricks extra, and the LDraw parts library, which it finds in LDRAWDIR or the usual
+folders.
 
 Parts are read by ldraw2svg (see _vendor), whose hidden-line rules occlusion.py follows.
 """
@@ -32,6 +35,7 @@ from .occlusion import cross, nearest, visible
 from .polygons import hatch as hatch_lines
 
 STUD, BRICK, PLATE = 20, 24, 8  # LDU: the stud pitch, and the heights of bricks and plates.
+UNITS = {"studs": STUD, "bricks": BRICK, "plates": PLATE}  # Other units to write sizes in.
 LDU = 0.4  # Millimeters.
 TOOTH = 1.25  # LDU of pitch radius per gear tooth.
 SCALES = (5, 2, 1, 1 / 2, 1 / 3, 1 / 4, 1 / 5, 1 / 10, 1 / 20, 1 / 50, 1 / 100)
@@ -593,7 +597,29 @@ class View(drafting.View):
     def _value(self, sheet_length, text, decimals):
         if self.axes is None:
             raise ConversionError("Dimension a straight view: pictorial views shorten lengths")
-        return super()._value(sheet_length, text, decimals or 2)  # LDU such as 12.5 stay exact.
+        decimals = decimals or 2  # LDU such as 12.5 stay exact.
+
+        def convert(match):
+            if match[1] not in UNITS:
+                known = ", ".join(f"{{{unit}}}" for unit in UNITS)
+                raise ConversionError(f"{match[0]} is not a unit: use {{}} for LDU, or {known}")
+            value = sheet_length / self.length(UNITS[match[1]])
+            return drafting._number(value, decimals)
+
+        return super()._value(sheet_length, re.sub(r"\{(\w+)\}", convert, text), decimals)
+
+    def linear(self, a, b, offset, *, axis=None, text="{}", **options) -> None:
+        """Dimension the distance between two points, as on any drafting view. In `text`, `{}`
+        is the value in LDU, and `{studs}`, `{bricks}` and `{plates}` are the value in those."""
+        super().linear(a, b, offset, axis=axis, text=text, **options)
+        flat = axis == "x" or (axis is None and abs(self(a)[0] - self(b)[0]) > 1e-6)
+        height = self.axes[1] == 1 and not flat
+        for unit in UNITS:
+            if f"{{{unit}}}" in text and height == (unit == "studs"):
+                kinds = (
+                    ("widths and depths", "a height") if height else ("heights", "a width or depth")
+                )
+                self.plot._warning(f"{{{unit}}} measures {kinds[0]}, but is on {kinds[1]}")
 
     def _straight(self, what: str) -> None:
         if self.axes is None:
@@ -702,11 +728,17 @@ class View(drafting.View):
                 for line in hatch_lines(Fill(rings, Pen(), "evenodd"), spacing, angles[i]):
                     self.plot.line(*line.points)
 
-    def stud_grid(self, parts) -> None:
+    def stud_grid(self, parts, *, units="ldu") -> None:
         """Draw a pale grid over the parts, labeled with LDraw coordinates: a line for every
         stud, and in elevations for every brick or plate up from y = 0, as the scale allows.
-        Draw it before the parts."""
+        Draw it before the parts.
+
+        With `units` "bricks" or "plates", the labels count studs across from x = 0 or z = 0,
+        and bricks or plates up from the ground at y = 0.
+        """
         self._straight("A stud grid")
+        if units not in ("ldu", "bricks", "plates"):
+            raise ConversionError('units must be "ldu", or "bricks" or "plates" with studs across')
         boxes = [_box(p) for p in _some(parts)]
         low, high = np.min([b[0] for b in boxes], 0), np.max([b[1] for b in boxes], 0)
         size = max(MIN_TEXT, 0.72 * self.size)
@@ -717,14 +749,17 @@ class View(drafting.View):
             if level:  # From the ground at y = 0.
                 steps = (PLATE, 4), (BRICK, 2.2), (2 * BRICK, 2.2), (5 * BRICK, 2.2)
                 step = next((s for s, room in steps if self.length(s) >= room), 10 * BRICK)
-                start, every = 0, 1
+                start, every = 0, 3 if units == "bricks" and step == PLATE else 1
             else:  # On the edges that most parts share.
                 edges = Counter(
                     round(v % STUD, 2) % STUD for b in boxes for v in (b[0][k], b[1][k])
                 )
                 step, start = STUD, edges.most_common(1)[0][0]
-                wide = drafting._width("X-000 ", size) if k == self.axes[0] else size + 0.7
-                every = next(n for n in (1, 2, 5, 10, 20, 50, 100) if self.length(n * STUD) >= wide)
+                longest, steps = "X-000 ", (1, 2, 5, 10, 20, 50, 100)
+                if units != "ldu":
+                    longest, steps = "-00 ", (1, 2, 4, 8, 16, 32, 64)
+                wide = drafting._width(longest, size) if k == self.axes[0] else size + 0.7
+                every = next(n for n in steps if self.length(n * STUD) >= wide)
             first = math.ceil((low[k] - start) / step - 1e-6)
             for n in range(first, math.floor((high[k] - start) / step + 1e-6) + 1):
                 value = start + n * step
@@ -738,11 +773,23 @@ class View(drafting.View):
                 self.plot.line(a, b)
                 if n % every == 0:
                     label = f"{'XYZ'[k]}{value + 0.0:g}"
+                    if units != "ldu":
+                        label = f"{(-value / UNITS[units] if level else value / STUD) + 0.0:g}"
                     self.plot.pen(self.thin)
                     if k == self.axes[0]:
                         self.plot.text((a[0], a[1] - 1), label, size=size, anchor="top")
                     else:
                         self.plot.text((a[0] - 1, a[1]), label, size=size, anchor="right")
+            if units != "ldu":  # Name the unit at the end of the labels.
+                name = units.upper() if level else f"{'XYZ'[k]} STUDS"
+                (left, bottom), (right, top) = (
+                    map(f, zip(self(low), self(high))) for f in (min, max)
+                )
+                if k == self.axes[0]:
+                    end = right + drafting._width("-00", size)
+                    self.plot.text((end, bottom - 1), name, size=size, anchor="top-left")
+                else:
+                    self.plot.text((left - 1, top + size), name, size=size, anchor="bottom-right")
 
     def number(self, parts, build=None, *, y=None, x=None, balloons=False) -> None:
         """Write on each part, where it fits, its item number in the parts list of `build`, the

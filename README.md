@@ -312,7 +312,7 @@ who build them with physical bricks or for agents that need a 2D draft first. It
 places real [LDraw](https://www.ldraw.org) parts and `.ldr` or `.mpd` models once, then
 draws floor plans, facades, sections, layers and parts lists from that one design. The
 build is in LDU, LDraw's unit (a stud is 20 wide and a brick 24 high), and views are
-drawn to scale.
+drawn to scale. Dimensions and grids can also count studs, bricks and plates.
 
 ```python
 from x2cad import bricks as b
@@ -322,7 +322,8 @@ wall += [b.part("3001", (x, -48, 0), "white") for x in (80, 160)]
 front = b.View(plot, (30, 160), 1 / 2, look="front")
 front.stud_grid(wall)
 front.draw(wall, fill=True)
-front.linear((0, 0), (240, 0), -10, axis="x")  # Writes 240
+front.linear((0, -48), (240, -48), 8, axis="x")  # Writes 240
+front.linear((0, -48), (240, -48), 14, axis="x", text="{studs} STUDS")  # Writes 12 STUDS
 b.parts_list(plot, (250, 280), wall)
 ```
 

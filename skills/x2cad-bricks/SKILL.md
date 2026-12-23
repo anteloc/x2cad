@@ -46,11 +46,32 @@ It needs the `preview` and `bricks` extras: see [Set up](../x2cad-dsl/SKILL.md#s
 
 ## Units and coordinates
 
-- **The build is always in LDU**: positions, sizes, dimensions, grids and search results. A stud is 20 wide, a brick 24 high and a plate 8, so 3 plates = 1 brick.
+- **The build is always in LDU**: positions, sizes and search results. Dimensions and grids are too, unless you choose [studs, bricks or plates](#studs-bricks-and-plates).
 - **Coordinates are LDraw's**: x to the right, **y down**, z to the back. Up is negative. Put the ground at y = 0, so a brick on it is at y = -24 and the next at -48.
 - A part sits at its LDraw origin, usually the **center of its top face without studs**. Check it with `x2cad parts`: `-40 to 40, 0 to 24, -20 to 20` is a 2 x 4 brick, from its top at 0 down to 24.
 - **Studs line up every 20.** Keep the edges of parts on multiples of 20: a side with an even number of studs then has its center at a multiple of 20, and a side with an odd number at 10, 30, 50 and so on.
 - **Only the sheet is in millimeters**: the page, `View` origins, dimension offsets and text sizes.
+
+### Studs, bricks and plates
+
+People who build with physical bricks count these instead of LDU, so prefer them on sheets for builders. 3 plates = 1 brick.
+
+| Unit | LDU | Measures | In code | In dimension text |
+| --- | --- | --- | --- | --- |
+| Stud | 20 | Widths and depths | `b.STUD` | `{studs}` |
+| Brick | 24 | Heights | `b.BRICK` | `{bricks}` |
+| Plate | 8 | Heights | `b.PLATE` | `{plates}` |
+
+```python
+b.part("3001", (4 * b.STUD, -2 * b.BRICK, 0), "red")  # Its top is 2 bricks up. Points stay in LDU.
+front.stud_grid(build, units="bricks")  # Studs across, bricks up. "plates": studs across, plates up.
+front.linear((-120, -48), (120, -48), 20, axis="x", text="{studs} STUDS")  # Writes 12 STUDS
+front.linear((160, 0), (160, -48), 10, axis="y", text="{bricks} BRICKS = {} LDU")  # 2 BRICKS = 48 LDU
+```
+
+- Always write the unit's name after its value: a bare number on a drawing is LDU.
+- Heights with plates in them are rarely whole bricks: 160 LDU is 6.67 bricks, but 20 plates. `decimals=1` writes 6.7.
+- These grids count from the same origin as the coordinates: `-6` studs is x = -120, and 2 bricks up is y = -48. To count from a corner of the build, put that corner at x = 0 and z = 0.
 
 ## API
 
@@ -62,7 +83,7 @@ It needs the `preview` and `bricks` extras: see [Set up](../x2cad-dsl/SKILL.md#s
 | `b.fit(plot, Frame(x, y, width, height), parts, look, scale=None)` | A view centered in an area of the sheet, at the largest usual scale that fits: 5:1, 2:1, 1:1, 1:2, 1:3, 1:4, 1:5, 1:10, 1:20, 1:50, 1:100 |
 | `view.draw(parts, among=None, fill=False, studs=None)` | Draws parts without hidden lines, thick around and thin inside. `among`: everything that can hide them. `fill`: in their colors. Studs are left out when too small to read, unless set. |
 | `view.section(parts, at, solid=None, uncut=(), spacing=1, studs=None)` | Cuts at an LDraw coordinate: y from the top (a floor plan), z from the front, x from a side. Hatches the cut and draws what lies beyond. `solid` hatches hollow bricks whole, as at small scales. Keep axles, pins, rods and pistons whole with `uncut`. |
-| `view.stud_grid(parts)` | A pale grid with LDraw coordinates: a line per stud, and per brick or plate of height. Call it before drawing the parts. Its labels are on the left and below, so put dimensions above it or on its right. |
+| `view.stud_grid(parts, units="ldu")` | A pale grid with LDraw coordinates: a line per stud, and per brick or plate of height. `units="bricks"` or `"plates"` numbers it in studs across and in those up. Call it before drawing the parts. Its labels are on the left and below, so put dimensions above it or on its right. |
 | `view.number(parts, build, y=None, x=None, balloons=False)` | Writes parts' item numbers in the list of `build` on the drawn parts. Kinds without room get a balloon on a rail at sheet `y` or `x`. With `balloons`, all kinds do. |
 | `view.pitch_circle(center, teeth)` | A gear's pitch circle |
 | `b.parts_list(plot, top_left, build, size=2.5, row=6)` | The table of parts to buy or pick: ITEM, QTY, PART, DESCRIPTION, COLOR |
@@ -76,7 +97,7 @@ It needs the `preview` and `bricks` extras: see [Set up](../x2cad-dsl/SKILL.md#s
 
 ## Choose the scale
 
-Like other plans, a build is drawn to scale, not at its real size. Proportions stay right, dimensions always give LDU, and `view.title` writes the scale.
+Like other plans, a build is drawn to scale, not at its real size. Proportions stay right, dimensions give the size of the build, and `view.title` writes the scale.
 
 | Build | On A3 | Shows |
 | --- | --- | --- |
@@ -140,7 +161,7 @@ Reach is from the part's origin, in LDU. Lengths run along x unless noted. Find 
 - **Building plan, layer by layer:** one view per course from the top: `draw(layer, among=layer + below, fill=True, studs=False)`, then `number(layer, build)`.
 - **Mechanism:** front view, a `section` along the main shaft with moving parts `uncut`, the plane marked with `cutting_plane` on the front view, gears alone with `pitch_circle` and the distance between centers, and an isometric view.
 - **One part or sub-model as a schematic:** front, top, left and isometric views of `b.part(...)` or `b.model(...)` at 2:1, with its outside dimensions from `b.bounds`.
-- **Every sheet:** the title block with `("UNITS", "DIMENSIONS IN LDU")`, the parts list, `b.check`, and a credit to the LDraw Parts Library (CC BY 4.0).
+- **Every sheet:** the title block with `("UNITS", "DIMENSIONS IN LDU")`, or `"LDU UNLESS STATED"` with other units, the parts list, `b.check`, and a credit to the LDraw Parts Library (CC BY 4.0).
 
 ## Inspect and fix
 
@@ -157,4 +178,4 @@ Start each view, layer and set of dimensions with `plot.comment("Text", id="..."
 
 To have a sub-agent inspect a drawing, give it this brief with the paths filled in:
 
-> Inspect the LEGO schematic `out/name/name.png`, and `name-grid.png` for sheet positions in mm. It should show: (what was asked). Units are LDU: stud 20, brick 24, plate 8, up is negative y. Its sections are listed by `uv run x2cad sections list out/name/name.hgl`; render one larger with `uv run x2cad sections render out/name/name.hgl -s ID -o out/name/ID.png`. Look for parts that float, overlap or face the wrong way, joints in line, openings without support, gears that do not mesh, views that disagree, and labels that are missing, wrong or hard to read. Do not change any file. Reply with one line per problem: section id, sheet position (x, y), what is wrong, and how to fix it in LDU. Reply "no problems" if there are none.
+> Inspect the LEGO schematic `out/name/name.png`, and `name-grid.png` for sheet positions in mm. It should show: (what was asked). Units are LDU unless stated: stud 20, brick 24, plate 8, up is negative y. Its sections are listed by `uv run x2cad sections list out/name/name.hgl`; render one larger with `uv run x2cad sections render out/name/name.hgl -s ID -o out/name/ID.png`. Look for parts that float, overlap or face the wrong way, joints in line, openings without support, gears that do not mesh, views that disagree, and labels that are missing, wrong or hard to read. Do not change any file. Reply with one line per problem: section id, sheet position (x, y), what is wrong, and how to fix it in LDU. Reply "no problems" if there are none.
