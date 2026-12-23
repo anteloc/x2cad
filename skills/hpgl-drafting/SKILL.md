@@ -18,7 +18,7 @@ front = d.View(plot, origin=(50, 215), scale=1)  # Model (0, 0) at sheet (50, 21
 front.linear((0, -8), (240, -13), -41, axis="x")  # Writes 240, the model distance
 ```
 
-Run `uv run --extra preview x2cad draw out/name/name.py`, with the script in its own folder under `out/`. Check the previews, and fix the summary's drawing warnings: text crossed by lines, overlapping text, crossing leaders or dimension lines, and text under 1.8 mm. See the [hpgl-dsl skill](../hpgl-dsl/SKILL.md#the-loop). Drawings to follow, if the project has any, are in `examples/<name>/` folders. Never take the contents of `out/` or `gallery/` as examples to follow.
+Run `uv run x2cad draw out/name/name.py`, with the script in its own folder under `out/`. Check the previews, and fix the summary's drawing warnings: text crossed by lines, overlapping text, crossing leaders or dimension lines, and text under 1.8 mm. See the [hpgl-dsl skill](../hpgl-dsl/SKILL.md#the-loop). Drawings to follow, if the project has any, are in `examples/<name>/` folders. Never take the contents of `out/` or `gallery/` as examples to follow.
 
 ## Units and conventions of the API
 
@@ -103,7 +103,7 @@ Run `uv run --extra preview x2cad draw out/name/name.py`, with the script in its
 
 ## Views from 3D models (cad extra)
 
-Model the part as a solid with [build123d](https://build123d.readthedocs.io), then draw any view of it on a drafting `View`. The OpenCascade kernel removes hidden lines. Run scripts with `uv run --extra preview --extra cad x2cad draw out/name/name.py`.
+Model the part as a solid with [build123d](https://build123d.readthedocs.io), then draw any view of it on a drafting `View`. The OpenCascade kernel removes hidden lines. This needs the `cad` extra: see [Set up](../hpgl-dsl/SKILL.md#set-up).
 
 ```python
 from build123d import Align, Box, Cylinder, Plane, Polygon, Pos, Rot, extrude

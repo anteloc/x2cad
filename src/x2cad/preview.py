@@ -13,7 +13,7 @@ from xml.etree import ElementTree as ET
 
 from .coordinates import CONFIGURATION, Coordinates, extend_rays
 from .curves import chord_count, three_point_kind
-from .errors import ConversionError, PreviewError
+from .errors import ConversionError, PreviewError, install_hint
 from .geometry import MITER_LIMIT, UNITS_PER_MM, Drawing, Fill, Frame, Pen, Trace, check_point
 from .hpgl import commands
 from .io import atomic_write
@@ -30,7 +30,7 @@ def _image_modules():
     try:
         from PIL import Image, ImageChops, ImageDraw
     except ImportError as exc:
-        raise PreviewError("Install preview dependencies: pip install 'x2cad[preview]'") from exc
+        raise PreviewError(install_hint("preview")) from exc
     return Image, ImageChops, ImageDraw
 
 
@@ -143,7 +143,7 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
         from ezdxf.math.clipping import CohenSutherlandLineClipping2d
         from ezdxf.path import Path as PlotPath
     except ImportError as exc:
-        raise PreviewError("Install preview dependencies: pip install 'x2cad[preview]'") from exc
+        raise PreviewError(install_hint("preview")) from exc
 
     class PlotPage(Coordinates):
         def page_point(self, x, y):
@@ -390,7 +390,7 @@ def _dxf_player(data: bytes, dxf_units: str | None):
         import pymupdf  # noqa: F401
         from ezdxf.addons.drawing import Frontend, recorder
     except ImportError as exc:
-        raise PreviewError("Install preview dependencies: pip install 'x2cad[preview]'") from exc
+        raise PreviewError(install_hint("preview")) from exc
     from .dxf import dxf_errors, load_dxf, plot_context, visible_entities
 
     doc, scale = load_dxf(data, dxf_units)

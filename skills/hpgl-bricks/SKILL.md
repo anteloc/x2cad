@@ -36,13 +36,13 @@ b.check(plot, build)
 ```
 
 ```sh
-uv run --extra preview --extra bricks x2cad draw out/name/name.py
-uv run --extra bricks x2cad parts technic beam 5      # Find parts: number, name, size, reach
+uv run x2cad draw out/name/name.py
+uv run x2cad parts technic beam 5      # Find parts: number, name, size, reach
 ```
 
-Two complete drawings to follow: [examples/brick-townhouse](../../../examples/brick-townhouse/brick-townhouse.py) (facade, side, floor plan, courses, a `wall()` helper with staggered joints, a tree sub-model placed twice) and [examples/piston-engine](../../../examples/piston-engine/piston-engine.py) (section along a crankshaft, gears with pitch circles, balloons).
+Two complete drawings to follow: [brick-townhouse.py](https://raw.githubusercontent.com/anteloc/x2cad/master/examples/brick-townhouse/brick-townhouse.py) (facade, side, floor plan, courses, a `wall()` helper with staggered joints, a tree sub-model placed twice) and [piston-engine.py](https://raw.githubusercontent.com/anteloc/x2cad/master/examples/piston-engine/piston-engine.py) (section along a crankshaft, gears with pitch circles, balloons).
 
-It needs the LDraw parts library, found in `LDRAWDIR`, `~/ldraw` and other usual folders, including BrickLink Studio's. If there is none, the error says what to download.
+It needs the `preview` and `bricks` extras: see [Set up](../hpgl-dsl/SKILL.md#set-up). It also needs the LDraw parts library, found in `LDRAWDIR`, `~/ldraw` and other usual folders, including BrickLink Studio's. If there is none, the error says what to download.
 
 ## Units and coordinates
 
@@ -157,4 +157,4 @@ Start each view, layer and set of dimensions with `plot.comment("Text", id="..."
 
 To have a sub-agent inspect a drawing, give it this brief with the paths filled in:
 
-> Inspect the LEGO schematic `out/name/name.png`, and `name-grid.png` for sheet positions in mm. It should show: (what was asked). Units are LDU: stud 20, brick 24, plate 8, up is negative y. Its sections are listed by `uv run x2cad sections list out/name/name.hgl`; render one larger with `uv run --extra preview x2cad sections render out/name/name.hgl -s ID -o out/name/ID.png`. Look for parts that float, overlap or face the wrong way, joints in line, openings without support, gears that do not mesh, views that disagree, and labels that are missing, wrong or hard to read. Do not change any file. Reply with one line per problem: section id, sheet position (x, y), what is wrong, and how to fix it in LDU. Reply "no problems" if there are none.
+> Inspect the LEGO schematic `out/name/name.png`, and `name-grid.png` for sheet positions in mm. It should show: (what was asked). Units are LDU: stud 20, brick 24, plate 8, up is negative y. Its sections are listed by `uv run x2cad sections list out/name/name.hgl`; render one larger with `uv run x2cad sections render out/name/name.hgl -s ID -o out/name/ID.png`. Look for parts that float, overlap or face the wrong way, joints in line, openings without support, gears that do not mesh, views that disagree, and labels that are missing, wrong or hard to read. Do not change any file. Reply with one line per problem: section id, sheet position (x, y), what is wrong, and how to fix it in LDU. Reply "no problems" if there are none.

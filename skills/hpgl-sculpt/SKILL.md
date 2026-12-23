@@ -11,12 +11,14 @@ Use **hpgl-dsl** for anything exact, such as dimensions, straight walls or label
 
 ## The loop
 
+This needs the `preview` and `sculpt` extras: see [Set up](../hpgl-dsl/SKILL.md#set-up).
+
 ```sh
-uv run --extra preview --extra sculpt x2cad draw out/name/name.py
+uv run x2cad draw out/name/name.py
 ```
 View `name.png` and `name-grid.png`, fix the script and run it again. The grid labels page millimeters with Y up, which is the same coordinate system as the shapes.
 
-For engineering drawings, combine sculpted outlines with the [hpgl-drafting skill](../hpgl-drafting/SKILL.md), as the Porsche 911 example does for its body shells.
+For engineering drawings, combine sculpted outlines with the [hpgl-drafting skill](../hpgl-drafting/SKILL.md), such as for the body of a car.
 
 Give each part its own `plot.comment(..., id="part")`. You can then render one part over the faded page, or alone, and `draw` lists the parts each fix changed. See [Fix one part at a time](../hpgl-dsl/SKILL.md#fix-one-part-at-a-time).
 

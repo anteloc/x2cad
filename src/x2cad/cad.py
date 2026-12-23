@@ -2,18 +2,19 @@
 
 Hidden-line removal comes from the OpenCascade kernel, through build123d's drawing_view.
 Models use the CAD convention: X to the right, Y to the back and Z up, in millimeters.
-Install with the cad extra: pip install 'x2cad[cad]'.
+Needs the cad extra.
 """
 
 import math
 
+from .errors import ConversionError, install_hint
+
 try:
     from build123d import Compound, GeomType, Keep, Plane, Shape, Vector
 except ImportError as exc:  # pragma: no cover - depends on the environment
-    raise ImportError("Install the cad extra: pip install 'x2cad[cad]'") from exc
+    raise ImportError(install_hint("cad")) from exc
 
 from .drafting import HATCH_ANGLES, View, _solid
-from .errors import ConversionError
 from .geometry import Fill, Pen
 from .polygons import hatch as hatch_lines
 

@@ -9,7 +9,7 @@ from itertools import pairwise
 
 from .coordinates import clip_segment
 from .curves import TOLERANCE_MM
-from .errors import ConversionError, UnsupportedFeatureError
+from .errors import ConversionError, UnsupportedFeatureError, install_hint
 from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing, Fill, Frame, Pen, Trace, check_point
 from .polygons import clipped_fill, solid_regions
 
@@ -24,7 +24,7 @@ try:
     from ezdxf.lldxf.const import VALID_DXF_LINEWEIGHTS
     from ezdxf.xclip import XClip
 except ImportError as exc:
-    raise ConversionError("Install DXF support: pip install 'x2cad[dxf]'") from exc
+    raise ConversionError(install_hint("dxf")) from exc
 
 _UNIT_MM = {"mm": 1.0, "cm": 10.0, "m": 1000.0, "in": 25.4, "ft": 304.8}
 _DECLARED = {1: "in", 2: "ft", 4: "mm", 5: "cm", 6: "m"}

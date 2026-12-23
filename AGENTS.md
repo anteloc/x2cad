@@ -23,3 +23,9 @@ Always honour these when coding, documenting and, in general, on everything you 
 - **`examples/`**: drawings chosen as examples for agents to follow, one folder each, such as `examples/bank-vault/`. Add one only when asked. To copy or move a result there, copy or move its whole `out/<name>/` folder to `examples/<name>/`.
 - **Never follow as examples:** the contents of `out/` and `gallery/`.
 - **`tests/fixtures/`**: test data, not examples to follow. Change it only for the tests.
+
+## Skills
+
+- **`skills/`**: the skills that people install in their own projects, along with x2cad. They must work there: plain `uv run x2cad` commands without `--extra`, and links only to each other or to full URLs. `.agents/skills/` links to them, so change them only here.
+- **`.agents/skills/`**: also has the skills for working on x2cad itself.
+- Run `uv sync --all-extras` once, so that the commands in the skills work in this repository.

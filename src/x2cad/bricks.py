@@ -2,9 +2,8 @@
 
 Everything about a build is in LDU, in LDraw's own coordinates: x to the right, y down (so up
 is negative) and z to the back, with each part at its LDraw origin. A stud is 20 LDU wide, a
-brick 24 high and a plate 8. Only the sheet is in millimeters. Install with the bricks extra:
-pip install 'x2cad[bricks]'. It also needs the LDraw parts library, which it finds in LDRAWDIR
-or the usual folders.
+brick 24 high and a plate 8. Only the sheet is in millimeters. Needs the bricks extra, and the
+LDraw parts library, which it finds in LDRAWDIR or the usual folders.
 
 Parts are read by ldraw2svg (see _vendor), whose hidden-line rules occlusion.py follows.
 """
@@ -17,16 +16,17 @@ from difflib import get_close_matches
 from functools import cache, cached_property
 from pathlib import Path
 
+from .errors import ConversionError, install_hint
+
 try:
     import numpy as np
     import shapely
 except ImportError as exc:  # pragma: no cover - depends on the environment
-    raise ImportError("Install the bricks extra: pip install 'x2cad[bricks]'") from exc
+    raise ImportError(install_hint("bricks")) from exc
 
 from . import drafting
 from ._vendor import ldraw2svg as ldraw
 from .checks import MIN_TEXT
-from .errors import ConversionError
 from .geometry import UNITS_PER_MM, Fill, Frame, Pen
 from .occlusion import cross, nearest, visible
 from .polygons import hatch as hatch_lines

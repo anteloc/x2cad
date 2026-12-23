@@ -22,14 +22,45 @@ The [straight-line example](artifacts/forward/side-by-side.png) includes an
 
 ## Install
 
-Use Python 3.13 or later. Run these commands from the checkout.
+You need Python 3.13 or later with [uv](https://docs.astral.sh/uv/), and Node.js 22.20 or
+later for the skills. Run these in your project:
+
+1. Add the Python package, with the extras you need from the table below:
+
+   ```sh
+   uv add "x2cad[preview] @ git+https://github.com/anteloc/x2cad"
+   uv run x2cad --help
+   ```
+
+2. Add the [skills](skills), which teach your AI agents to draw with x2cad, and to inspect
+   and fix what they draw:
+
+   ```sh
+   npx skills add anteloc/x2cad --skill 'hpgl-*'
+   ```
+
+| To | Extra | Skill |
+| --- | --- | --- |
+| [Draw with Python](#draw-with-python) | | [hpgl-dsl](skills/hpgl-dsl/SKILL.md) |
+| Make [engineering drawings](#engineering-drawings) | `cad`, only for views of 3D models | [hpgl-drafting](skills/hpgl-drafting/SKILL.md) |
+| Design [LEGO builds](#lego-schematics) | `bricks` | [hpgl-bricks](skills/hpgl-bricks/SKILL.md) |
+| [Sculpt organic shapes](#sculpt-organic-shapes) | `sculpt` | [hpgl-sculpt](skills/hpgl-sculpt/SKILL.md) |
+| [Preview and compare](#render-and-compare) as PNG | `preview` | |
+| Convert [DXF files](#dxf-exchange) | `dxf`, which `preview` includes | |
+
+Converting SVG needs no extras. Combine extras with commas, as in `x2cad[preview,bricks]`.
+With the skills installed, ask your agent for a drawing as usual:
+
+> Draw the floor plan of a small LEGO garage, with dimensions and a parts list.
+
+To use the `x2cad` command outside a project, install it as a tool:
 
 ```sh
-uv sync
-uv run x2cad --help
+uv tool install "x2cad[preview] @ git+https://github.com/anteloc/x2cad"
 ```
 
-Alternatively, install the package with `pip install .` and use `x2cad` directly.
+The commands in the rest of this README use files from this repository, so run them from a
+[checkout](#development-and-validation).
 
 ## Convert
 
@@ -196,7 +227,7 @@ uv run --extra preview x2cad draw tests/fixtures/drawings/house.py -o out/house/
 ![The house drawing over its millimeter grid](artifacts/house-grid.png)
 
 An agent can view the images, correct the script and run it again. The
-[hpgl-dsl skill](.agents/skills/hpgl-dsl/SKILL.md) documents the loop and every
+[hpgl-dsl skill](skills/hpgl-dsl/SKILL.md) documents the loop and every
 method for agents. [The house test drawing](tests/fixtures/drawings/house.py) uses all of them.
 
 ### Work on sections
@@ -247,7 +278,7 @@ front.linear((34, -15), (34, 15), 0, axis="y", text="Ø{} k6", at=0.72)
 ![A shaft assembly drawing with a section, a detail, a parts list and a title block](artifacts/drafting.png)
 
 [The shaft assembly](tests/fixtures/drawings/drafting.py) uses most of the module. The
-[hpgl-drafting skill](.agents/skills/hpgl-drafting/SKILL.md) documents the API
+[hpgl-drafting skill](skills/hpgl-drafting/SKILL.md) documents the API
 and drafting practice for agents.
 
 ### Views from 3D models
@@ -308,7 +339,7 @@ it in your home folder, or set `LDRAWDIR` to the folder that holds `parts/` and 
 
 See the [townhouse](examples/brick-townhouse/brick-townhouse.py) and
 [piston engine](examples/piston-engine/piston-engine.py) examples. The
-[hpgl-bricks skill](.agents/skills/hpgl-bricks/SKILL.md) documents the API and LEGO
+[hpgl-bricks skill](skills/hpgl-bricks/SKILL.md) documents the API and LEGO
 design practice for agents.
 
 Parts are read with [ldraw2svg](https://github.com/anteloc/ldraw2svg), included under
@@ -335,7 +366,7 @@ s.outline(plot, hand)
 s.hatch(plot, hand, 1.2, 35)
 ```
 
-The [hpgl-sculpt skill](.agents/skills/hpgl-sculpt/SKILL.md) documents the
+The [hpgl-sculpt skill](skills/hpgl-sculpt/SKILL.md) documents the
 method for agents.
 
 ## Render and compare
@@ -343,11 +374,7 @@ method for agents.
 Install CairoSVG's native Cairo library with `brew install cairo` on macOS or
 `sudo apt-get install libcairo2` on Debian or Ubuntu. For other platforms,
 see the [CairoSVG instructions](https://cairosvg.org/documentation/).
-Then install the preview dependencies with uv or `pip install '.[preview]'`.
-
-```sh
-uv sync --extra preview
-```
+The other preview dependencies come with the `preview` extra.
 
 The renderer checks the default Homebrew library directory on Apple Silicon.
 If macOS still cannot find Cairo, set the search path in your shell.
@@ -421,6 +448,8 @@ destination. A write failure during comparison can leave a subset of the six fil
 ## Development and validation
 
 ```sh
+git clone https://github.com/anteloc/x2cad.git
+cd x2cad
 uv sync --extra dxf --extra sculpt --extra cad --extra bricks
 uv run --no-sync pytest -m 'not preview'
 uv run ruff check src tests tools

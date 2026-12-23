@@ -7,14 +7,14 @@ description: 'Draw pictures as HP-GL/2 plotter files by writing Python with the 
 
 Write a Python script that builds a `Plot`. The `draw` command runs it, writes the HP-GL/2 program and renders two PNGs for you to inspect. Each `Plot` call emits one to three native HP-GL/2 commands, so the `.hgl` file is a readable trace of your code.
 
-For organic or artistic shapes such as hands, figures, trees or landscapes, use the [hpgl-sculpt skill](../hpgl-sculpt/SKILL.md). For engineering drawings with sheets, dimensions, sections and parts lists, use the [hpgl-drafting skill](../hpgl-drafting/SKILL.md). For LEGO builds, use the [hpgl-bricks skill](../hpgl-bricks/SKILL.md). All of them build on this `Plot`.
+For organic or artistic shapes such as hands, figures, trees or landscapes, use the [hpgl-sculpt skill](../hpgl-sculpt/SKILL.md). For engineering drawings with sheets, dimensions, sections and parts lists, use the [hpgl-drafting skill](../hpgl-drafting/SKILL.md). For LEGO builds, use the [hpgl-bricks skill](../hpgl-bricks/SKILL.md). All of them build on this `Plot`. If `uv run x2cad` is not found, see [Set up](#set-up).
 
 ## The loop
 
-1. Write `out/name/name.py`, in a folder of its own under the untracked `out/`. It must assign the drawing to a module-level variable named `plot`. `draw` writes the `.hgl` and both PNGs next to the script, so the folder holds the drawing and all its artifacts.
-2. Run it from the repository root:
+1. Write `out/name/name.py`, in a folder of its own under `out/`, which git should ignore. It must assign the drawing to a module-level variable named `plot`. `draw` writes the `.hgl` and both PNGs next to the script, so the folder holds the drawing and all its artifacts.
+2. Run it from the project's root:
    ```sh
-   uv run --extra preview x2cad draw out/name/name.py   # options: -o name.hgl, --dpi 150, --grid-mm 10
+   uv run x2cad draw out/name/name.py   # options: -o name.hgl, --dpi 150, --grid-mm 10
    ```
 3. Read the summary on stdout, then view both images with your image reader:
    - `name.png`: the page as plotted.
@@ -116,7 +116,7 @@ Drawings to follow, if the project has any, are in `examples/<name>/` folders. N
 - Use Python for structure: functions for repeated parts (`def tree(x, y, size): ...`), loops for rows and rings, `math` for angles and slopes.
 - Work out shared points with code, for example where a chimney meets a roof slope, instead of guessing. Then check them on the grid preview.
 - For a physical pen plotter, prefer `fill_style("hatch")` to solid fills, and keep the spacing at or above the pen width.
-- For the underlying command semantics, see the [hpgl2 skill](../hpgl2/SKILL.md).
+- For the exact syntax and semantics of the HP-GL/2 commands, x2cad has a separate reference skill: `npx skills add anteloc/x2cad --skill hpgl2`.
 
 ## Fix one part at a time
 
@@ -131,8 +131,8 @@ A selection `-s SECTION` is a section id, a 1-based index or part of a title, ig
 ```sh
 uv run x2cad sections list name.hgl                    # id, line, bytes, pens and ink bounds of each section
 uv run x2cad sections show name.hgl -s fe-lamps         # the section's HPGL
-uv run --extra preview x2cad sections render name.hgl -s fe-lamps -o lamps.png             # over the faded page
-uv run --extra preview x2cad sections render name.hgl -s fe-lamps --isolate --dpi 300 -o lamps.png  # alone, cropped
+uv run x2cad sections render name.hgl -s fe-lamps -o lamps.png             # over the faded page
+uv run x2cad sections render name.hgl -s fe-lamps --isolate --dpi 300 -o lamps.png  # alone, cropped
 ```
 
 - **Find the part to fix.** Compare a region of the grid preview with the ink bounds in `sections list`. Then render the section to confirm that it is the one that draws there.
@@ -156,3 +156,23 @@ uv run --extra preview x2cad sections render name.hgl -s fe-lamps --isolate --dp
   For a file drawn from a script, fix the script instead, because `draw` overwrites the `.hgl`.
 - **Pin the ids of a raw file.** `sections stamp FILE` writes every implicit id into its comment, so that the ids survive new titles.
 - **Limit.** A section that starts with a relative move depends on where the previous section left the pen. `Plot` sections always start with an absolute move.
+
+## Set up
+
+x2cad needs Python 3.13 or later. Add it to the project with [uv](https://docs.astral.sh/uv/), with the extras that the drawing needs. In a folder without a `pyproject.toml`, run `uv init --bare` first.
+
+```sh
+uv add "x2cad[preview] @ git+https://github.com/anteloc/x2cad"
+```
+
+| Extra | Needed for |
+| --- | --- |
+| `preview` | The PNGs of `draw` and `sections render`, so for every drawing you inspect |
+| `sculpt` | The [hpgl-sculpt skill](../hpgl-sculpt/SKILL.md) |
+| `bricks` | The [hpgl-bricks skill](../hpgl-bricks/SKILL.md) |
+| `cad` | Views of 3D models in the [hpgl-drafting skill](../hpgl-drafting/SKILL.md). A large download. |
+
+- To add an extra later, run the same command with it, such as `x2cad[bricks]`. The others stay.
+- Don't install `x2cad` from PyPI. This project isn't published there, so that name could belong to someone else's package.
+- These skills use each other. To install any that are missing: `npx skills add anteloc/x2cad --skill 'hpgl-*'`.
+- In a checkout of x2cad itself, run `uv sync --all-extras` instead.
