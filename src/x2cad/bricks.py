@@ -441,7 +441,7 @@ class _Scene:
         done = shapely.Polygon()
         for i, region in sorted(self.regions.items(), key=lambda r: r[1].area):
             region = shapely.make_valid(region.difference(done))
-            region = shapely.multipolygons(_polygons(region))
+            region = shapely.MultiPolygon(_polygons(region))  # Empty when other parts cover it.
             self.regions[i] = region
             if region.is_empty:
                 continue

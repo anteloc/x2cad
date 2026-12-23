@@ -438,6 +438,15 @@ def test_sections_drop_what_is_in_front_and_draw_what_lies_beyond(library):
         view(look="iso").section(low, 12)
 
 
+def test_a_section_can_cover_a_cut_part_with_others(library):
+    # At stud height, the plates on top cover all the studs of the brick.
+    plates = [b.part("3023b", (x, -8, z)) for x in (-20, 20) for z in (-10, 10)]
+    v = view(look="top")
+    v.section([b.part("3001", (0, 0, 0)), *plates], -2, studs=True, solid=True, spacing=0.2)
+    assert hatched(v.plot, 0.2) == pytest.approx(80 * 40 * 0.4**2, rel=0.03)
+    assert not problems(v.plot)
+
+
 def test_uncut_parts_stay_whole(library):
     beam, axle = b.part("3003", (0, 0, 0)), b.part("bar", (0, 12, 0))
     v = view(2)
