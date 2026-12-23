@@ -1,11 +1,11 @@
 ---
-name: hpgl-bricks
+name: x2cad-bricks
 description: 'Design LEGO builds as 2D schematics in HP-GL/2 with the x2cad bricks module: floor plans, facades, elevations, sections, layer-by-layer building plans, Technic mechanisms, engines and gear trains, drawn to scale from real LDraw parts and .ldr/.mpd models, with LDU dimensions, stud grids, item numbers and parts lists. Use when asked for a LEGO, brick or Technic plan, blueprint, sketch, schematic or drawing, for people who will build it with physical bricks or for agents that need a 2D draft before making an LDraw model, or to turn an LDraw part or model into a drawing.'
 ---
 
 # LEGO schematics with the bricks module
 
-Place real LDraw parts once, then draw every view from that one design: plans, elevations and sections always agree. Write a drawing script as in the [hpgl-dsl skill](../hpgl-dsl/SKILL.md), on a sheet from the [hpgl-drafting skill](../hpgl-drafting/SKILL.md). All its dimensions, leaders and center lines work on these views.
+Place real LDraw parts once, then draw every view from that one design: plans, elevations and sections always agree. Write a drawing script as in the [x2cad-dsl skill](../x2cad-dsl/SKILL.md), on a sheet from the [x2cad-drafting skill](../x2cad-drafting/SKILL.md). All its dimensions, leaders and center lines work on these views.
 
 ```python
 from x2cad import Plot, bricks as b
@@ -42,7 +42,7 @@ uv run x2cad parts technic beam 5      # Find parts: number, name, size, reach
 
 Two complete drawings to follow: [brick-townhouse.py](https://raw.githubusercontent.com/anteloc/x2cad/master/examples/brick-townhouse/brick-townhouse.py) (facade, side, floor plan, courses, a `wall()` helper with staggered joints, a tree sub-model placed twice) and [piston-engine.py](https://raw.githubusercontent.com/anteloc/x2cad/master/examples/piston-engine/piston-engine.py) (section along a crankshaft, gears with pitch circles, balloons).
 
-It needs the `preview` and `bricks` extras: see [Set up](../hpgl-dsl/SKILL.md#set-up). It also needs the LDraw parts library, found in `LDRAWDIR`, `~/ldraw` and other usual folders, including BrickLink Studio's. If there is none, the error says what to download.
+It needs the `preview` and `bricks` extras: see [Set up](../x2cad-dsl/SKILL.md#set-up). It also needs the LDraw parts library, found in `LDRAWDIR`, `~/ldraw` and other usual folders, including BrickLink Studio's. If there is none, the error says what to download.
 
 ## Units and coordinates
 

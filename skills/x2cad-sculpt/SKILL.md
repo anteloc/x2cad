@@ -1,26 +1,26 @@
 ---
-name: hpgl-sculpt
-description: 'Draw organic, irregular or artistic shapes (hands, figures, animals, trees, leaves, clouds, landscapes) as HP-GL/2 by writing Python with the x2cad sculpt DSL: signed distance field shapes built from strokes and blobs, blended with smooth unions, warped with pull and wobble, and rendered as outlines, hatching or engraved contour lines on a Plot. Use when asked to draw, sketch or illustrate something that is not geometric or technical as HPGL or for a pen plotter. For exact geometry (plans, technical drawings, diagrams) use the hpgl-dsl skill instead.'
+name: x2cad-sculpt
+description: 'Draw organic, irregular or artistic shapes (hands, figures, animals, trees, leaves, clouds, landscapes) as HP-GL/2 by writing Python with the x2cad sculpt DSL: signed distance field shapes built from strokes and blobs, blended with smooth unions, warped with pull and wobble, and rendered as outlines, hatching or engraved contour lines on a Plot. Use when asked to draw, sketch or illustrate something that is not geometric or technical as HPGL or for a pen plotter. For exact geometry (plans, technical drawings, diagrams) use the x2cad-dsl skill instead.'
 ---
 
 # Sculpt organic shapes into HP-GL/2
 
-The sculpt DSL describes each shape as a field over the page: negative inside, zero on the outline, positive outside. You build forms the way an artist does, starting from a skeleton and adding volumes. You blend the parts like clay, warp them for character, and then choose how the plotter inks them. The result is drawn on an ordinary `Plot` from the [hpgl-dsl skill](../hpgl-dsl/SKILL.md). Pens, `plot.comment`, text, the `draw` loop and the summary warnings work exactly as described there.
+The sculpt DSL describes each shape as a field over the page: negative inside, zero on the outline, positive outside. You build forms the way an artist does, starting from a skeleton and adding volumes. You blend the parts like clay, warp them for character, and then choose how the plotter inks them. The result is drawn on an ordinary `Plot` from the [x2cad-dsl skill](../x2cad-dsl/SKILL.md). Pens, `plot.comment`, text, the `draw` loop and the summary warnings work exactly as described there.
 
-Use **hpgl-dsl** for anything exact, such as dimensions, straight walls or labels. Use **sculpt** for anything organic. Both can go in one drawing, on the same `plot`.
+Use **x2cad-dsl** for anything exact, such as dimensions, straight walls or labels. Use **sculpt** for anything organic. Both can go in one drawing, on the same `plot`.
 
 ## The loop
 
-This needs the `preview` and `sculpt` extras: see [Set up](../hpgl-dsl/SKILL.md#set-up).
+This needs the `preview` and `sculpt` extras: see [Set up](../x2cad-dsl/SKILL.md#set-up).
 
 ```sh
 uv run x2cad draw out/name/name.py
 ```
 View `name.png` and `name-grid.png`, fix the script and run it again. The grid labels page millimeters with Y up, which is the same coordinate system as the shapes.
 
-For engineering drawings, combine sculpted outlines with the [hpgl-drafting skill](../hpgl-drafting/SKILL.md), such as for the body of a car.
+For engineering drawings, combine sculpted outlines with the [x2cad-drafting skill](../x2cad-drafting/SKILL.md), such as for the body of a car.
 
-Give each part its own `plot.comment(..., id="part")`. You can then render one part over the faded page, or alone, and `draw` lists the parts each fix changed. See [Fix one part at a time](../hpgl-dsl/SKILL.md#fix-one-part-at-a-time).
+Give each part its own `plot.comment(..., id="part")`. You can then render one part over the faded page, or alone, and `draw` lists the parts each fix changed. See [Fix one part at a time](../x2cad-dsl/SKILL.md#fix-one-part-at-a-time).
 
 ## Building a form
 

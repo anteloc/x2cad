@@ -10,7 +10,7 @@ SKILLS = sorted(ROOT.glob("skills/*/SKILL.md"))
 
 
 def test_the_drawing_skills_are_published():
-    names = {"hpgl-bricks", "hpgl-drafting", "hpgl-dsl", "hpgl-sculpt"}
+    names = {"x2cad-bricks", "x2cad-drafting", "x2cad-dsl", "x2cad-sculpt"}
     assert {skill.parent.name for skill in SKILLS} == names
 
 

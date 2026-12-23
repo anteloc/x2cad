@@ -36,15 +36,15 @@ later for the skills. Run these in your project:
    and fix what they draw:
 
    ```sh
-   npx skills add anteloc/x2cad --skill 'hpgl-*'
+   npx skills add anteloc/x2cad --skill 'x2cad-*'
    ```
 
 | To | Extra | Skill |
 | --- | --- | --- |
-| [Draw with Python](#draw-with-python) | | [hpgl-dsl](skills/hpgl-dsl/SKILL.md) |
-| Make [engineering drawings](#engineering-drawings) | `cad`, only for views of 3D models | [hpgl-drafting](skills/hpgl-drafting/SKILL.md) |
-| Design [LEGO builds](#lego-schematics) | `bricks` | [hpgl-bricks](skills/hpgl-bricks/SKILL.md) |
-| [Sculpt organic shapes](#sculpt-organic-shapes) | `sculpt` | [hpgl-sculpt](skills/hpgl-sculpt/SKILL.md) |
+| [Draw with Python](#draw-with-python) | | [x2cad-dsl](skills/x2cad-dsl/SKILL.md) |
+| Make [engineering drawings](#engineering-drawings) | `cad`, only for views of 3D models | [x2cad-drafting](skills/x2cad-drafting/SKILL.md) |
+| Design [LEGO builds](#lego-schematics) | `bricks` | [x2cad-bricks](skills/x2cad-bricks/SKILL.md) |
+| [Sculpt organic shapes](#sculpt-organic-shapes) | `sculpt` | [x2cad-sculpt](skills/x2cad-sculpt/SKILL.md) |
 | [Preview and compare](#render-and-compare) as PNG | `preview` | |
 | Convert [DXF files](#dxf-exchange) | `dxf`, which `preview` includes | |
 
@@ -227,7 +227,7 @@ uv run --extra preview x2cad draw tests/fixtures/drawings/house.py -o out/house/
 ![The house drawing over its millimeter grid](artifacts/house-grid.png)
 
 An agent can view the images, correct the script and run it again. The
-[hpgl-dsl skill](skills/hpgl-dsl/SKILL.md) documents the loop and every
+[x2cad-dsl skill](skills/x2cad-dsl/SKILL.md) documents the loop and every
 method for agents. [The house test drawing](tests/fixtures/drawings/house.py) uses all of them.
 
 ### Work on sections
@@ -278,7 +278,7 @@ front.linear((34, -15), (34, 15), 0, axis="y", text="Ø{} k6", at=0.72)
 ![A shaft assembly drawing with a section, a detail, a parts list and a title block](artifacts/drafting.png)
 
 [The shaft assembly](tests/fixtures/drawings/drafting.py) uses most of the module. The
-[hpgl-drafting skill](skills/hpgl-drafting/SKILL.md) documents the API
+[x2cad-drafting skill](skills/x2cad-drafting/SKILL.md) documents the API
 and drafting practice for agents.
 
 ### Views from 3D models
@@ -339,7 +339,7 @@ it in your home folder, or set `LDRAWDIR` to the folder that holds `parts/` and 
 
 See the [townhouse](examples/brick-townhouse/brick-townhouse.py) and
 [piston engine](examples/piston-engine/piston-engine.py) examples. The
-[hpgl-bricks skill](skills/hpgl-bricks/SKILL.md) documents the API and LEGO
+[x2cad-bricks skill](skills/x2cad-bricks/SKILL.md) documents the API and LEGO
 design practice for agents.
 
 Parts are read with [ldraw2svg](https://github.com/anteloc/ldraw2svg), included under
@@ -366,7 +366,7 @@ s.outline(plot, hand)
 s.hatch(plot, hand, 1.2, 35)
 ```
 
-The [hpgl-sculpt skill](skills/hpgl-sculpt/SKILL.md) documents the
+The [x2cad-sculpt skill](skills/x2cad-sculpt/SKILL.md) documents the
 method for agents.
 
 ## Render and compare

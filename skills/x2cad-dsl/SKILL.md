@@ -1,5 +1,5 @@
 ---
-name: hpgl-dsl
+name: x2cad-dsl
 description: 'Draw pictures as HP-GL/2 plotter files by writing Python with the x2cad Plot DSL, then render, inspect and fix them in a loop. Use when asked to draw, plot, sketch or illustrate something as HPGL, HP-GL/2 or for a pen plotter, or to change a drawing script that assigns a Plot to `plot`. Covers the draw command, millimeter coordinates (origin bottom left, Y up), every Plot method and the HPGL it emits, the summary warnings, the grid preview, and fixing one named section at a time with stable ids (sections list, show, render, extract, replace, diff).'
 ---
 
@@ -7,7 +7,7 @@ description: 'Draw pictures as HP-GL/2 plotter files by writing Python with the 
 
 Write a Python script that builds a `Plot`. The `draw` command runs it, writes the HP-GL/2 program and renders two PNGs for you to inspect. Each `Plot` call emits one to three native HP-GL/2 commands, so the `.hgl` file is a readable trace of your code.
 
-For organic or artistic shapes such as hands, figures, trees or landscapes, use the [hpgl-sculpt skill](../hpgl-sculpt/SKILL.md). For engineering drawings with sheets, dimensions, sections and parts lists, use the [hpgl-drafting skill](../hpgl-drafting/SKILL.md). For LEGO builds, use the [hpgl-bricks skill](../hpgl-bricks/SKILL.md). All of them build on this `Plot`. If `uv run x2cad` is not found, see [Set up](#set-up).
+For organic or artistic shapes such as hands, figures, trees or landscapes, use the [x2cad-sculpt skill](../x2cad-sculpt/SKILL.md). For engineering drawings with sheets, dimensions, sections and parts lists, use the [x2cad-drafting skill](../x2cad-drafting/SKILL.md). For LEGO builds, use the [x2cad-bricks skill](../x2cad-bricks/SKILL.md). All of them build on this `Plot`. If `uv run x2cad` is not found, see [Set up](#set-up).
 
 ## The loop
 
@@ -168,11 +168,11 @@ uv add "x2cad[preview] @ git+https://github.com/anteloc/x2cad"
 | Extra | Needed for |
 | --- | --- |
 | `preview` | The PNGs of `draw` and `sections render`, so for every drawing you inspect |
-| `sculpt` | The [hpgl-sculpt skill](../hpgl-sculpt/SKILL.md) |
-| `bricks` | The [hpgl-bricks skill](../hpgl-bricks/SKILL.md) |
-| `cad` | Views of 3D models in the [hpgl-drafting skill](../hpgl-drafting/SKILL.md). A large download. |
+| `sculpt` | The [x2cad-sculpt skill](../x2cad-sculpt/SKILL.md) |
+| `bricks` | The [x2cad-bricks skill](../x2cad-bricks/SKILL.md) |
+| `cad` | Views of 3D models in the [x2cad-drafting skill](../x2cad-drafting/SKILL.md). A large download. |
 
 - To add an extra later, run the same command with it, such as `x2cad[bricks]`. The others stay.
 - Don't install `x2cad` from PyPI. This project isn't published there, so that name could belong to someone else's package.
-- These skills use each other. To install any that are missing: `npx skills add anteloc/x2cad --skill 'hpgl-*'`.
+- These skills use each other. To install any that are missing: `npx skills add anteloc/x2cad --skill 'x2cad-*'`.
 - In a checkout of x2cad itself, run `uv sync --all-extras` instead.

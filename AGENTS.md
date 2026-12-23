@@ -26,6 +26,6 @@ Always honour these when coding, documenting and, in general, on everything you 
 
 ## Skills
 
-- **`skills/`**: the skills that people install in their own projects, along with x2cad. They must work there: plain `uv run x2cad` commands without `--extra`, and links only to each other or to full URLs. `.agents/skills/` links to them, so change them only here.
-- **`.agents/skills/`**: also has the skills for working on x2cad itself.
+- **`skills/x2cad-*`**: the skills that people install in their own projects, to use x2cad. They must work there: plain `uv run x2cad` commands without `--extra`, and links only to each other or to full URLs. `.agents/skills/` links to them, so change them only here.
+- **`.agents/skills/`**: also has the skills for working on x2cad itself. Never name those `x2cad-*`.
 - Run `uv sync --all-extras` once, so that the commands in the skills work in this repository.

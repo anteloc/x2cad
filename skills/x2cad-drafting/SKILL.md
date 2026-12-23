@@ -1,11 +1,11 @@
 ---
-name: hpgl-drafting
+name: x2cad-drafting
 description: 'Make engineering and technical drawings (mechanical parts, assemblies, general arrangements, schematics) as HP-GL/2 with the x2cad drafting module on a Plot: ISO 5457 sheets with grid zones, ISO 7200 title blocks, parts lists, views at a scale, ISO 129 dimensions (linear, chain, baseline, radius, diameter, angular), leaders, center lines and marks, section planes, detail circles, balloons whose leaders never cross, body grids, and simplified springs, threads, bearings and break lines. With the cad extra, project exact views with hidden lines, hatched sections and isometric views from build123d 3D models. Use when asked for a mechanical, engineering or technical drawing, a blueprint-style sheet, dimensions on a drawing, or drawings of a 3D model.'
 ---
 
 # Engineering drawings with the drafting module
 
-Write a Python drawing script as in the [hpgl-dsl skill](../hpgl-dsl/SKILL.md), which covers the `draw` loop, `Plot` and its line types. Then add the drafting module, which puts ISO drawing conventions on the same `Plot`:
+Write a Python drawing script as in the [x2cad-dsl skill](../x2cad-dsl/SKILL.md), which covers the `draw` loop, `Plot` and its line types. Then add the drafting module, which puts ISO drawing conventions on the same `Plot`:
 
 ```python
 from x2cad import Plot
@@ -18,7 +18,7 @@ front = d.View(plot, origin=(50, 215), scale=1)  # Model (0, 0) at sheet (50, 21
 front.linear((0, -8), (240, -13), -41, axis="x")  # Writes 240, the model distance
 ```
 
-Run `uv run x2cad draw out/name/name.py`, with the script in its own folder under `out/`. Check the previews, and fix the summary's drawing warnings: text crossed by lines, overlapping text, crossing leaders or dimension lines, and text under 1.8 mm. See the [hpgl-dsl skill](../hpgl-dsl/SKILL.md#the-loop). Drawings to follow, if the project has any, are in `examples/<name>/` folders. Never take the contents of `out/` or `gallery/` as examples to follow.
+Run `uv run x2cad draw out/name/name.py`, with the script in its own folder under `out/`. Check the previews, and fix the summary's drawing warnings: text crossed by lines, overlapping text, crossing leaders or dimension lines, and text under 1.8 mm. See the [x2cad-dsl skill](../x2cad-dsl/SKILL.md#the-loop). Drawings to follow, if the project has any, are in `examples/<name>/` folders. Never take the contents of `out/` or `gallery/` as examples to follow.
 
 ## Units and conventions of the API
 
@@ -61,9 +61,9 @@ Run `uv run x2cad draw out/name/name.py`, with the script in its own folder unde
 | --- | --- |
 | `drafting` | The sheet, views at a scale, dimensions, leaders, balloons, tables, title block, and the conventional symbols |
 | `cad` | Parts with a real 3D form whose views must agree: exact projections, hidden lines, sections, and occlusion between parts, such as a brake disc seen through wheel spokes |
-| `bricks` (the [hpgl-bricks skill](../hpgl-bricks/SKILL.md)) | LEGO builds: plans, elevations, sections and parts lists from real LDraw parts, in LDU |
-| `Plot` (the [hpgl-dsl skill](../hpgl-dsl/SKILL.md)) | Exact 2D geometry that has no model: simple outlines, hidden internals, glazing, lamps, center lines |
-| `sculpt` (the [hpgl-sculpt skill](../hpgl-sculpt/SKILL.md)) | Free-form outlines that are hard to model as solids: car bodies, seats, castings, ducts |
+| `bricks` (the [x2cad-bricks skill](../x2cad-bricks/SKILL.md)) | LEGO builds: plans, elevations, sections and parts lists from real LDraw parts, in LDU |
+| `Plot` (the [x2cad-dsl skill](../x2cad-dsl/SKILL.md)) | Exact 2D geometry that has no model: simple outlines, hidden internals, glazing, lamps, center lines |
+| `sculpt` (the [x2cad-sculpt skill](../x2cad-sculpt/SKILL.md)) | Free-form outlines that are hard to model as solids: car bodies, seats, castings, ducts |
 
 ## Drafting practice
 
@@ -99,11 +99,11 @@ Run `uv run x2cad draw out/name/name.py`, with the script in its own folder unde
   - Approach and departure angles run from the ground, along the line touching the tire, through the lowest point of each overhang. Dimension them with `angular`.
   - Show the internals in hidden lines when the body is opaque.
 - **Views from 3D models:** see the next section. They make the views agree by construction, with exact hidden lines and sections.
-- **Sections of the file:** start each view and each part of it with `plot.comment("View: part", id="view-part")`. Then you can render, compare and fix one part at a time with the `sections` commands of the [hpgl-dsl skill](../hpgl-dsl/SKILL.md#fix-one-part-at-a-time).
+- **Sections of the file:** start each view and each part of it with `plot.comment("View: part", id="view-part")`. Then you can render, compare and fix one part at a time with the `sections` commands of the [x2cad-dsl skill](../x2cad-dsl/SKILL.md#fix-one-part-at-a-time).
 
 ## Views from 3D models (cad extra)
 
-Model the part as a solid with [build123d](https://build123d.readthedocs.io), then draw any view of it on a drafting `View`. The OpenCascade kernel removes hidden lines. This needs the `cad` extra: see [Set up](../hpgl-dsl/SKILL.md#set-up).
+Model the part as a solid with [build123d](https://build123d.readthedocs.io), then draw any view of it on a drafting `View`. The OpenCascade kernel removes hidden lines. This needs the `cad` extra: see [Set up](../x2cad-dsl/SKILL.md#set-up).
 
 ```python
 from build123d import Align, Box, Cylinder, Plane, Polygon, Pos, Rot, extrude
