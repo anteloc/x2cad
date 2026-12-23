@@ -13,7 +13,9 @@ Always honour these when coding, documenting and, in general, on everything you 
     - So **idiomatic** it shows **how it's done**.
     - So **lean** there is **just what's needed**, no more no less.
 - **Annotated for agents to follow:** code should be its own documentation as much as possible, add comments for agents only when required.
-- **Documentation** should be tailored to its audience, be it either **human coders** or **agents**, so **adapt your writing style** accordingly.
+- **README.md** landing doc at the repo root:
+   - Should **always** be tailored for **human coders**, not for **agents**
+   - Should **never** be edited by agents **unless** stated otherwise.
 - **Favor installing** well-known, battle-tested **python packages** vs implementing ad-hoc solutions for common scenarios.
 - **Ignore contents of:** folders `gallery/` and `out/`
 
