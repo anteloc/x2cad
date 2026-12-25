@@ -68,6 +68,24 @@ def test_crossing_leaders_and_dimension_lines_are_reported():
     )
 
 
+def test_text_too_close_in_tone_to_the_fill_under_it_is_reported():
+    plot = Plot(100, 60)
+    plot.pen(8, color="#1f2a33")
+    plot.rect((10, 10), (40, 20), fill=True, outline=False)
+    plot.pen(9, color="#f0c040")
+    plot.rect((60, 10), (30, 20), fill=True, outline=False)
+    plot.pen(1)
+    plot.comment("Dimensions", id="dims")
+    plot.text((30, 20), "744", size=2.5, anchor="center")  # Black on nearly black.
+    plot.text((75, 20), "703", size=2.5, anchor="center")  # Black on yellow.
+    plot.text((30, 45), "350", size=2.5, anchor="center")  # Black on white.
+    plot.pen(2, color="white")
+    plot.text((30, 14), "R", size=2.5, anchor="center")  # White on nearly black.
+    assert warnings(plot) == [
+        'WARNING: text "744" in dims is hard to read on the color under it at x 30.0, y 20.0 mm'
+    ]
+
+
 def test_small_text_is_counted_per_section():
     plot = Plot(100, 60)
     plot.comment("Table", id="table")

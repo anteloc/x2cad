@@ -106,6 +106,7 @@ def _to_png(args: argparse.Namespace) -> bytes:
 
 
 def _script_plot(script: Path) -> Plot:
+    sys.path.insert(0, str(script.resolve().parent))  # So it can import its neighbors, as usual.
     plot = runpy.run_path(str(script), run_name="__main__").get("plot")
     if not isinstance(plot, Plot):
         raise SystemExit(f"x2cad: {script} must assign a Plot to a variable named plot")

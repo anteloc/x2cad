@@ -208,6 +208,19 @@ def test_draw_reports_script_errors_with_a_traceback(tmp_path):
     assert not (tmp_path / "broken.hgl").exists()
 
 
+@pytest.mark.preview
+def test_draw_lets_a_script_import_a_module_next_to_it(tmp_path):
+    (tmp_path / "shared_size.py").write_text("SIZE = (30, 20)\n")
+    script = tmp_path / "part.py"
+    script.write_text(
+        "from shared_size import SIZE\nfrom x2cad import Plot\n"
+        "plot = Plot(*SIZE)\nplot.line((5, 5), (25, 15))\n"
+    )
+    result = run("draw", script)
+    assert result.returncode == 0, result.stderr
+    assert "page 30 × 20 mm" in result.stdout
+
+
 def test_draw_requires_a_plot_variable(tmp_path):
     script = tmp_path / "empty.py"
     script.write_text("drawing = 1\n")

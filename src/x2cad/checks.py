@@ -1,5 +1,5 @@
 """Drawing checks for the agent loop: text that overlaps text, text crossed by lines,
-crossing leaders and dimension lines, and text too small to read.
+text on a fill of a similar tone, crossing leaders and dimension lines, and text too small to read.
 
 Each warning names the section of each part involved, as its CO comment's id.
 """
@@ -14,6 +14,7 @@ from .hpgl import ENCODING, interpret
 from .sections import Program
 
 MIN_TEXT = 1.8  # mm: the smallest ISO 3098 lettering, for A4 and A3 sheets.
+MIN_CONTRAST = 3.0  # The least that WCAG 2 allows for large text and graphics.
 CELL = 4.0  # mm: the grid that finds lines near text.
 SHOWN = 20  # Warnings listed before the rest are only counted.
 
@@ -28,6 +29,7 @@ class Label:
     advance: float  # Per character, in mm.
     size: float
     section: str | None
+    color: tuple[int, int, int] | None = None  # None if the script never set the pen's color.
 
     def bounds(self):
         """The inked area in the label's frame: its character cells, less the space that
@@ -125,6 +127,45 @@ def _covers(fill: Fill, point) -> bool:
     return bool(winding % 2 if fill.rule == "evenodd" else winding)
 
 
+def _luminance(rgb) -> float:
+    """The relative luminance of WCAG 2, from 0 for black to 1 for white."""
+    r, g, b = (
+        c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in (v / 255 for v in rgb)
+    )
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _bounds(points):
+    xs, ys = zip(*points)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _unreadable(label: Label, boxed_fills):
+    """Where the solid fill under a label is too close to it in tone, or None."""
+    if label.color is None:
+        return None
+    start, _, end, _ = label.box()  # Opposite corners.
+    middle = [(p + q) / 2 for p, q in zip(start, end)]
+    left, low, right, high = _bounds(label.box())
+    # Glyphs are solid fills too, no larger than the text with its descenders.
+    gap = label.size / 2
+    under = [
+        fill
+        for fill, (x0, y0, x1, y1) in boxed_fills
+        if x0 < right and x1 > left and y0 < high and y1 > low
+        if x0 < left - gap or x1 > right + gap or y0 < low - gap or y1 > high + gap
+    ]
+    reach = 0.4 * len(label.text) * label.advance
+    for t in (0, -reach, reach):  # Along the middle of the text.
+        point = tuple(m + t * u for m, u in zip(middle, label.direction))
+        top = next((fill for fill in reversed(under) if _covers(fill, point)), None)
+        if top:
+            dark, light = sorted(_luminance(rgb) for rgb in (label.color, top.pen.rgb))
+            if (light + 0.05) / (dark + 0.05) < MIN_CONTRAST:
+                return point
+    return None
+
+
 def _ink(data: bytes):
     """Every drawn line segment, with the id of the section that draws it and the number of
     solid fills drawn before it, and all the solid fills."""
@@ -192,6 +233,14 @@ def warnings(labels: list[Label], annotations: list[Annotation], data: bytes) ->
             found.append(
                 f'text "{label.text}"{_in(label.section)} is crossed by lines{owners} '
                 f"at {_where(next(iter(crossing.values())))}"
+            )
+    # Text on a fill that hides it.
+    boxed = [(fill, _bounds([p for ring in fill.contours for p in ring])) for fill in fills]
+    for label in labels:
+        if at := _unreadable(label, boxed):
+            found.append(
+                f'text "{label.text}"{_in(label.section)} is hard to read on the color under it '
+                f"at {_where(at)}"
             )
     # Leaders and dimension lines over each other.
     for p, q in combinations(annotations, 2):

@@ -23,7 +23,7 @@ Run `uv run x2cad draw out/name/name.py`, with the script in its own folder unde
 ## Units and conventions of the API
 
 - A `View` maps **model millimeters** to the sheet: `view(x, y)`, `view.points(list)`, `view.length(v)`. `view.ratio` is its scale as written on drawings, such as `1:20`. Draw part outlines with `plot.polygon(view.points(...))` and similar calls.
-- Dimension values are **model** distances, so a 1:20 view still reads 2271. Offsets, radii of dimension arcs and text sizes are **sheet** millimeters.
+- Dimension values are **model** distances, so a 1:20 view still reads 2271. Points and the sizes of parts, such as the `r` of a center mark or the ends of a spring, are model millimeters too. Offsets, balloon rails, leader text positions, radii of dimension arcs and text sizes are **sheet** millimeters.
 - In `text`, `{}` is the measured value. Examples: `"Ø{} k6"`, `"{} ±0.1"`, `"M{}"`, `"R{}"`.
 - Each call selects the pens it needs, `view.thick` and `view.thin`, and leaves the line type and fill style solid. Select your own pen before drawing outlines again.
 - Text can use the Roman-8 symbols **Ø ± ° µ ½** besides ASCII. It cannot use ² ³ or ×, so write `CM3` and `2 X 45°`.
@@ -44,7 +44,7 @@ Run `uv run x2cad draw out/name/name.py`, with the script in its own folder unde
 | `view.baseline(points, offset, step=3 × size, axis="x")` | Every point from the first, on stacked lines (baseline dimensioning) |
 | `view.radius(center, r, angle=45, at=0.5)` / `view.diameter(center, r, angle=45)` | `R` from the center with one arrow, the text at `at` along it / `Ø` across the circle, with the text outside |
 | `view.leader(target, at, text, dot=False)` | A note, such as `4 X Ø10`, on a leader from the sheet point `at` to a model target: an arrowhead on an edge, or a dot on a surface. The text sits on a horizontal shoulder pointing away from the target. |
-| `view.angular(vertex, start, end, radius)` | An arc from `start` to `end` degrees counterclockwise, with extension lines, labeled such as `45°` |
+| `view.angular(vertex, start, end, radius)` | An arc from `start` to `end` degrees counterclockwise, with extension lines, labeled such as `45°`. Use `decimals=1` for `16.4°`, here and in the other dimensions. |
 | `view.center_line(a, b, extend=2)` / `view.center_mark(center, r, extend=2)` | ISO center lines. Marks cross on long dashes at the center. |
 | `view.cutting_plane(a, b, "A", look="left")` | Section plane: thin center line with thick ends, arrows looking to the `look` side of a→b, and the letters |
 | `view.detail(center, r, "B")` | Thin circle around a detail, with its letter |
@@ -98,6 +98,9 @@ Run `uv run x2cad draw out/name/name.py`, with the script in its own folder unde
   - Chain the overhangs and wheelbase below the ground, and give overall length, width and height, with the tracks in the front view.
   - Approach and departure angles run from the ground, along the line touching the tire, through the lowest point of each overhang. Dimension them with `angular`.
   - Show the internals in hidden lines when the body is opaque.
+- **Machinery inside a product:**
+  - First list each part with its real position and where you know it from: `DATA`, `WEB` or `EST.` Print that as a column of the parts list. Write estimated sizes in parentheses, as reference dimensions: `text="({})"`.
+  - Then check it as an engineer would. Is every part inside the product, and can people use it? Does every shaft, pipe and arm end at the parts that it joins? Is each part seen from the side of the view?
 - **Views from 3D models:** see the next section. They make the views agree by construction, with exact hidden lines and sections.
 - **Sections of the file:** start each view and each part of it with `plot.comment("View: part", id="view-part")`. Then you can render, compare and fix one part at a time with the `sections` commands of the [x2cad-dsl skill](../x2cad-dsl/SKILL.md#fix-one-part-at-a-time).
 

@@ -10,6 +10,7 @@ from .errors import ConversionError, UnsupportedFeatureError
 INITIAL = {
     "fill": "black",
     "fill-rule": "nonzero",
+    "clip-rule": "nonzero",  # Has no effect, as clip paths are unsupported.
     "font-family": "sans-serif",
     "font-size": "16",
     "font-weight": "normal",

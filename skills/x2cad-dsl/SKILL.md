@@ -11,7 +11,7 @@ For organic or artistic shapes such as hands, figures, trees or landscapes, use 
 
 ## The loop
 
-1. Write `out/name/name.py`, in a folder of its own under `out/`, which git should ignore. It must assign the drawing to a module-level variable named `plot`. `draw` writes the `.hgl` and both PNGs next to the script, so the folder holds the drawing and all its artifacts.
+1. Write `out/name/name.py`, in a folder of its own under `out/`, which git should ignore. It must assign the drawing to a module-level variable named `plot`. `draw` writes the `.hgl` and both PNGs next to the script, so the folder holds the drawing and all its artifacts. If two drawings share something, such as the outline of a car, put it in a module next to the scripts, such as `car.py`, and import it with `from car import ...`.
 2. Run it from the project's root:
    ```sh
    uv run x2cad draw out/name/name.py   # options: -o name.hgl, --dpi 150, --grid-mm 10
@@ -38,6 +38,7 @@ The summary also checks the drawing the way a reviewer would, and each warning n
 WARNING: text "M20" in detail-dims is crossed by lines of detail at x 114.2, y 95.0 mm
 WARNING: text "40" in frame-numbers overlaps "39" in frame-numbers at x 255.7, y 140.8 mm
 WARNING: leaders cross in front-balloons at x 50.0, y 45.0 mm
+WARNING: text "744" in side-dims is hard to read on the color under it at x 30.0, y 20.0 mm
 WARNING: 28 texts in data-table are below 1.8 mm high (smallest 1.5 mm)
 ```
 
@@ -46,6 +47,7 @@ WARNING: 28 texts in data-table are below 1.8 mm high (smallest 1.5 mm)
 | Text crossed by lines | Move the text, or the line, such as a center line or hatching, so no line runs through it. With the drafting module, offset the dimension or set `at=`. |
 | Text overlaps text | Move one of them, or make them smaller. |
 | Leaders or dimension lines cross | Reorder the balloons or targets, or move a dimension further out. |
+| Text hard to read on the color under it | Move the text to white paper, or give it a pen of a contrasting color. |
 | Text below 1.8 mm | Make it 1.8 mm or larger, the smallest lettering that ISO 3098 allows on A4 and A3. |
 
 Fix the warnings that matter, then draw again. Dimension text above its own dimension line, numbers inside their balloons, and table text inside its cells do not warn. After 20 warnings, the rest are only counted.
@@ -138,6 +140,7 @@ Drawings to follow, if the project has any, are in `examples/<name>/` folders. N
 
 ## Tips
 
+- Draw only what was asked. "A car" is the car alone on a white page: no person, ground, shadow or background, unless the request names them.
 - Start each part of the picture with `plot.comment(...)` saying what it is. The `.hgl` file then reads as named sections that the `sections` commands below can list, render and compare.
 - Use Python for structure: functions for repeated parts (`def tree(x, y, size): ...`), loops for rows and rings, `math` for angles and slopes.
 - Work out shared points with code, for example where a chimney meets a roof slope, instead of guessing. Then check them on the grid preview.

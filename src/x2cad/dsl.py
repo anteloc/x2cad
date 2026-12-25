@@ -108,6 +108,7 @@ class Plot:
         self._ids: set[str] = set()
         self._pen = 1
         self._widths: dict[int, float] = {}
+        self._colors = {1: (0, 0, 0)}
         self._dash = None  # (UL index, pattern length in line widths, scale) when not solid.
         self._patterns: set[int] = set()
         self._section = None  # The id of the section being drawn, for the summary's checks.
@@ -142,7 +143,8 @@ class Plot:
         self._max_pen = max(self._max_pen, number)
         self._pen = number
         if color is not None:
-            self._body.append(f"PC{number},{','.join(map(str, _rgb(color)))};")
+            self._colors[number] = _rgb(color)
+            self._body.append(f"PC{number},{','.join(map(str, self._colors[number]))};")
         if width is not None:
             self._widths[number] = _positive(width, "width")
             self._body.append(f"PW{_decimal(width)},{number};")
@@ -307,7 +309,8 @@ class Plot:
         advance, size = CHARACTER_WIDTH * size, height * 10
         shift = advance * len(string) * column / 2
         corner = (at[0] - c * shift + s * size * row / 2, at[1] - s * shift - c * size * row / 2)
-        self._labels.append(Label(string, corner, (c, s), advance, size, self._section))
+        color = self._colors.get(self._pen)
+        self._labels.append(Label(string, corner, (c, s), advance, size, self._section, color))
         direction = f"{_decimal(c)},{_decimal(s)}"
         self._body.append(f"SI{cell};LO{ANCHORS[anchor]};DI{direction};PU{start};LB{string}\x03;")
 

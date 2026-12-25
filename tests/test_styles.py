@@ -82,6 +82,15 @@ def test_unsupported_css_is_reported(css, reason):
         svg_to_hpgl(svg_document(f'<style>{css}</style><line x2="1"/>'))
 
 
+def test_clip_rule_is_ignored_without_a_clip_path():
+    square = '<path d="M1 1H9V9H1Z" {}/>'
+    plain = svg_to_hpgl(svg_document(square.format("")))
+    assert svg_to_hpgl(svg_document(square.format('clip-rule="evenodd"'))) == plain
+    assert svg_to_hpgl(svg_document(square.format('style="clip-rule: evenodd"'))) == plain
+    with pytest.raises(UnsupportedFeatureError, match="clip-path"):
+        svg_to_hpgl(svg_document(square.format('clip-path="url(#a)"')))
+
+
 @pytest.mark.parametrize("css", ["[ { stroke: black }", "line { stroke }", "g > { stroke: red }"])
 def test_malformed_css_is_reported(css):
     with pytest.raises(ConversionError, match="CSS"):
