@@ -147,12 +147,23 @@ def _draw(plot: Plot, args: argparse.Namespace) -> None:
         grid, render_hpgl(data, dpi=args.dpi, page_size_mm=plot.page, grid_mm=args.grid_mm)
     )
     print(f"preview {preview}\ngrid {grid} ({args.grid_mm:g} mm)")
-    if plot._overlay:
-        over = output.with_name(f"{output.stem}-photo.png")
-        atomic_write(over, plot._overlay(data, args.photo_crop))
-        print(f"photo {over}")
-    elif args.photo_crop:
-        raise ConversionError("--photo-crop requires a drawing that traces a photo")
+    if args.photo_crop and len(plot._overlays) != 1 and not args.photo:
+        raise ConversionError(
+            f"--photo-crop needs --photo, one of {_photos(plot)}"
+            if plot._overlays
+            else "--photo-crop requires a drawing that traces a photo"
+        )
+    if args.photo and f"photo-{args.photo}" not in plot._overlays:
+        raise ConversionError(f"--photo must be one of {_photos(plot)}")
+    for name, overlay in plot._overlays.items():
+        if args.photo in (None, name.removeprefix("photo-")):
+            over = output.with_name(f"{output.stem}-{name}.png")
+            atomic_write(over, overlay(data, args.photo_crop))
+            print(f"photo {over}")
+
+
+def _photos(plot) -> list[str]:
+    return [name.removeprefix("photo-") for name in plot._overlays]
 
 
 def _changes(changes, new: Program) -> str:
@@ -376,6 +387,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     draw.add_argument("--dpi", type=int, default=150)
     _grid_option(draw, 10)
+    draw.add_argument("--photo", help="write the check picture of this photo only")
     _crop_option(draw, "--photo-crop", "Zoom in on this box of the traced photo in NAME-photo.png")
     _sections_parser(subcommands)
     parts = subcommands.add_parser(

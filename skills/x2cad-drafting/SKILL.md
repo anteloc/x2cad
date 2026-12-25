@@ -92,6 +92,7 @@ Run `uv run x2cad draw out/name/name.py`, with the script in its own folder unde
 - **Line precedence:** where lines coincide, draw the most important one: visible outlines, then hidden lines, then cutting planes, then center lines, then dimension and extension lines.
 - **Glass:** draw the outline with two or three short parallel glint lines. Hatching means a cut surface.
 - **Vehicle drawings:**
+  - From photos, follow [Schematics from photos](../x2cad-photo/SKILL.md#schematics-from-photos) in the x2cad-photo skill.
   - Draw a ground line, and wheel centers with `center_mark`.
   - Draw a body grid every 100–500 mm with `grid`, in a light pen.
   - Chain the overhangs and wheelbase below the ground, and give overall length, width and height, with the tracks in the front view.

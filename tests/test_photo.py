@@ -5,12 +5,14 @@ import pytest
 np = pytest.importorskip("numpy")
 shapely = pytest.importorskip("shapely")
 pytest.importorskip("contourpy")
+pytest.importorskip("scipy")
 Image = pytest.importorskip("PIL.Image")
 
 from PIL import ImageDraw, ImageFilter
 
 from x2cad import ConversionError, Plot, cli
 from x2cad import photo as p
+from x2cad.camera import Camera
 from x2cad.sections import Program
 
 SIZE = (800, 600)
@@ -187,7 +189,7 @@ def test_the_overlay_shows_the_plotted_lines_on_the_photo(tmp_path, photo):
     plot.line(view(photo.at(310, 350)), view(photo.at(410, 350)))  # By hand.
     crop = (280, 180, 440, 520)
     path = tmp_path / "over.png"
-    path.write_bytes(plot._overlay(plot.hpgl(), crop))
+    path.write_bytes(plot._overlays["photo"](plot.hpgl(), crop))
     image = Image.open(path)
     assert max(image.size) == p.VIEW_PX
     _, place = p._gridded(photo.image, crop)
@@ -200,7 +202,7 @@ def test_the_overlay_shows_the_plotted_lines_on_the_photo(tmp_path, photo):
     assert inked(300, 400) and inked(420, 300) and inked(360, 500)  # Edges of the door.
     assert inked(360, 350)
     assert not inked(360, 420)
-    path.write_bytes(plot._overlay(plot.hpgl(), (320, 300, 400, 400)))  # Inside the door.
+    path.write_bytes(plot._overlays["photo"](plot.hpgl(), (320, 300, 400, 400)))  # Inside the door.
     margin = Image.open(path).crop((0, 0, p.VIEW_PX, p.MARGIN_PX))
     assert (255, 0, 212) not in {color for _, color in margin.getcolors(9999)}
 
@@ -241,7 +243,236 @@ def test_photo_grid(tmp_path, capsys):
     assert "must be different" in capsys.readouterr().err
 
 
+# ------------------------------------------------------------------------------ measuring
+
+CAMERA = Camera(
+    np.array([1000.0, 900, -5000]), np.array([0.03, -0.06, 0.01]), 1700, np.array([800, 500])
+)
+NEAR = (300, 200, 1300, 900)  # A panel in millimeters: left, bottom, right, top.
+MARKS = {"a": (0, 0, 0), "b": (2000, 0, 0), "c": (0, 1200, 0), "d": (2000, 1200, 0)}
+MARKS |= {"e": (200, 1500, 900), "f": (1800, 1500, 900)}
+
+
+def seen(x, y, depth=0):
+    return tuple(CAMERA.pixels(np.array([(x, y, depth)], float))[0])
+
+
+def panel(box, depth=0):
+    """The corners of a panel in pixels, and a box around them."""
+    left, bottom, right, top = box
+    corners = [
+        seen(*at, depth) for at in ((left, bottom), (right, bottom), (right, top), (left, top))
+    ]
+    xs, ys = zip(*corners)
+    return corners, (min(xs) - 5, min(ys) - 5, max(xs) + 5, max(ys) + 5)
+
+
+@pytest.fixture
+def scene(tmp_path, sam):
+    """A calibrated photo of panels."""
+
+    def take(*panels, marks=MARKS, exif=None):
+        image = Image.new("RGB", (1600, 1000), "white")
+        for box, depth in panels:
+            ImageDraw.Draw(image).polygon(panel(box, depth)[0], fill="black")
+        image.save(tmp_path / "scene.png", exif=exif)
+        photo = p.Photo(tmp_path / "scene.png")
+        photo.calibrate({name: (seen(*at), at) for name, at in marks.items()})
+        return photo
+
+    return take
+
+
+@pytest.mark.parametrize("depth", [0, 400, 900])
+def test_parts_have_their_real_size_at_any_depth(scene, depth):
+    photo = scene((NEAR, depth))
+    shape = photo.trace("panel", panel(NEAR, depth)[1], depth=depth)
+    assert shape.bounds == pytest.approx(NEAR, abs=15)
+    assert shape.area == pytest.approx(1000 * 700, rel=0.02)
+    assert photo.at(*seen(700, 500, depth), depth) == pytest.approx((700, 500), abs=2)
+
+
+def test_smooth_lines_keep_their_corners(scene):
+    photo = scene((NEAR, 0))
+    shape = photo.trace("panel", panel(NEAR)[1])
+    corners = [(300, 200), (1300, 200), (1300, 900), (300, 900)]
+    vertices = shapely.MultiPoint(shape.exterior.coords)
+    assert max(vertices.distance(shapely.Point(at)) for at in corners) < 25
+    assert shape.symmetric_difference(shapely.box(*NEAR)).area < 0.03 * shape.area
+
+
+def test_a_smooth_circle_has_no_wobble():
+    angles = np.linspace(0, 2 * np.pi, 400)
+    wobble = 100 + 0.5 * np.sin(40 * angles)
+    ring = np.column_stack([wobble * np.cos(angles), wobble * np.sin(angles)])
+    ring[-1] = ring[0]
+    smooth = shapely.Polygon(p._smooth(ring, 1))
+    assert smooth.symmetric_difference(shapely.Point(0, 0).buffer(100)).area < 0.02 * smooth.area
+    assert smooth.area == pytest.approx(smooth.convex_hull.area, rel=1e-3)
+
+
+def test_the_summary_gives_the_camera_and_the_size_of_the_parts(scene):
+    photo = scene((NEAR, 0))
+    photo.trace("panel", panel(NEAR)[1])
+    summary = drawn(photo, scale=1 / 20)[0].summary()
+    assert "camera 5.0 m away; marks miss by 0 pixels at most" in summary
+    (line,) = (line for line in summary.splitlines() if line.startswith("  panel"))
+    width, _, height, _ = line.split()[-4:]
+    assert (float(width), float(height)) == pytest.approx((1000, 700), abs=20)
+    assert "WARNING" not in summary
+
+
+def test_the_summary_names_a_mark_in_the_wrong_place(tmp_path, scene):
+    photo = scene((NEAR, 0))
+    marks = {name: (seen(*at), at) for name, at in MARKS.items()}
+    x, y = marks["d"][0]
+    photo.calibrate(marks | {"d": ((x + 60, y), MARKS["d"])})
+    photo.trace("panel", panel(NEAR)[1])
+    assert "WARNING: mark 'd' is" in drawn(photo)[0].summary()
+
+
+@pytest.mark.parametrize("lens, zoom, warned", [(37, 1, False), (25, 1.5, False), (90, 1, True)])
+def test_the_lens_in_the_data_of_the_photo_checks_the_marks(scene, lens, zoom, warned):
+    exif = Image.Exif()
+    exif[p.IFD.Exif] = {p.Base.FocalLengthIn35mmFilm: lens, p.Base.DigitalZoomRatio: zoom}
+    photo = scene((NEAR, 0), exif=exif)
+    photo.trace("panel", panel(NEAR)[1])
+    assert ("but the data in the photo says 90 mm" in drawn(photo)[0].summary()) == warned
+
+
+def test_marks_that_do_not_give_the_distance_are_a_warning(scene):
+    photo = scene((NEAR, 0), marks={name: MARKS[name] for name in "abcd"})
+    photo.trace("panel", panel(NEAR)[1])
+    assert "do not tell how far away" in drawn(photo)[0].summary()
+
+
+def test_a_car_has_its_length(scene):
+    marks = {name: (seen(*at), at) for name, at in MARKS.items()}
+    photo = scene((NEAR, 0))
+    ends = seen(-600, 500, 300), seen(2600, 500, 300)
+    at = photo.calibrate(marks, ends=ends, size=(3200, 1800, 1500))
+    assert at["right"][0] - at["left"][0] == pytest.approx(3200)
+    assert at["b"] == pytest.approx((2000, 0), abs=30)
+    with pytest.raises(ConversionError, match="both ends and size"):
+        photo.calibrate(marks, ends=ends)
+    line = photo.line("belt", ends, depth="edge")
+    assert line.bounds[2] - line.bounds[0] == pytest.approx(3200, abs=5)
+
+
+def test_lines_by_hand_are_parts(scene):
+    photo = scene((NEAR, 0))
+    at = [seen(300, 200), seen(800, 900), seen(1300, 200)]
+    line = photo.line("arch", at)
+    assert line.geom_type == "LineString"
+    assert max(line.distance(shapely.Point(x, y)) for x, y in ((300, 200), (800, 900))) < 1
+    assert photo.line("flap", at, closed=True).geom_type == "Polygon"
+    with pytest.raises(ConversionError, match="two distinct pixels"):
+        photo.line("dot", at[:1])
+    assert [s.id for s in Program.read(drawn(photo)[0].hpgl()).sections] == ["arch", "flap"]
+
+
+def test_only_the_lines_in_the_box_to_keep_are_drawn(scene):
+    photo = scene((NEAR, 0))
+    _, box = panel(NEAR)
+    left, top, right, bottom = box
+    shape = photo.trace("top", box, keep=(left, top, right, (top + bottom) / 2))
+    assert "Line" in shape.geom_type
+    assert shape.bounds[1] > 500 and shape.bounds[3] == pytest.approx(900, abs=15)
+    with pytest.raises(ConversionError, match="No line of 'middle'"):
+        photo.trace("middle", box, keep=(left + 90, top + 90, left + 99, top + 99))
+
+
+def test_an_edge_that_parts_share_is_drawn_once(scene):
+    wall, door = (100, 100, 1900, 1100), (100, 100, 700, 800)
+    photo = scene((wall, 0))
+    photo.trace("wall", panel(wall)[1])
+    corners, _ = panel(door)
+    photo.line("door", [corner for corner in corners for _ in range(2)], closed=True)
+    plot, _ = drawn(photo, scale=1 / 20)
+    length = sum(
+        math.dist(a, b) * 20
+        for _, item in Program.read(plot.hpgl()).drawn()
+        for a, b in zip(item.points, item.points[1:])
+    )
+    assert length == pytest.approx(2 * (1800 + 1000) + 600 + 700, rel=0.03)
+
+
+def test_a_shared_edge_at_two_depths_is_a_warning(scene):
+    photo = scene((NEAR, 0))
+    marks = {name: (seen(*at), at) for name, at in MARKS.items()}
+    ends = seen(-600, 500, 300), seen(2600, 500, 300)
+    photo.calibrate(marks, ends=ends, size=(3200, 1800, 1500))
+    hood = [seen(x, 900 - x / 20, 200) for x in (1600, 1900, 2200)]
+    photo.line("hood", hood, depth="edge")
+    photo.line("lamp", hood)
+    assert "'lamp' and 'hood' share an edge on the photo" in drawn(photo)[0].summary()
+    photo._parts.pop("lamp")
+    photo.line("lamp", hood, depth="edge")
+    assert "share an edge" not in drawn(photo)[0].summary()
+
+
+def test_an_edge_stays_where_another_part_only_comes_near():
+    wall = shapely.LineString([(0, 0), (1000, 0)])
+    # On the wall at first, and then along it at a distance.
+    trim = shapely.LineString([(0, 1), (300, 1), (310, 15), (1000, 15)])
+    left, _, right, _ = p._once(wall, trim, 10).bounds
+    assert left == pytest.approx(300, abs=25) and right == 1000
+    assert p._once(wall, shapely.LineString([(0, 15), (1000, 15)]), 10).equals(wall)
+    crossing = shapely.LineString([(500, -100), (500, 100)])
+    assert p._once(wall, crossing, 10).equals(wall)
+
+
+def test_the_overlay_puts_deep_parts_where_the_photo_has_them(tmp_path, scene):
+    photo = scene((NEAR, 900))
+    photo.trace("panel", panel(NEAR, 900)[1], depth=900)
+    plot, _ = drawn(photo)
+    crop = (0, 0, 1600, 1000)
+    path = tmp_path / "over.png"
+    path.write_bytes(plot._overlays["photo"](plot.hpgl(), crop))
+    x, y = map(round, p._gridded(photo.image, crop)[1](*seen(800, 200, 900)))
+    colors = Image.open(path).crop((x - 4, y - 4, x + 5, y + 5)).getcolors()
+    assert (255, 0, 212) in {color for _, color in colors}
+
+
+def test_depth_needs_a_calibrated_photo_and_calibrating_comes_first(photo):
+    with pytest.raises(ConversionError, match="Call calibrate first"):
+        photo.trace("door", DOOR, depth=100)
+    photo.trace("leaf", DOOR)
+    with pytest.raises(ConversionError, match="before you trace"):
+        photo.calibrate({})
+
+
+def test_the_center_of_a_part_is_a_pixel(photo, sam):
+    assert photo.center(DOOR) == pytest.approx((360, 350), abs=1)
+    sam.score = 0.5
+    photo.center(DOOR)
+    photo.trace("door", DOOR)
+    assert "SAM is unsure of the outline, 0.50 of 1, in the center of" in drawn(photo)[0].summary()
+
+
 # ------------------------------------------------------------------------------ the model
+
+
+def test_drawing_again_does_not_need_the_model(tmp_path, monkeypatch):
+    pytest.importorskip("joblib")
+    calls = []
+
+    def segment(image, box, points, labels, revision):
+        calls.append(box)
+        return np.where(image[::4, ::4, 0] < 128, 5.0, -5.0), 0.95
+
+    monkeypatch.setattr(p, "CACHE", tmp_path / "cache")
+    monkeypatch.setattr(p, "_segment", segment)
+    p._sam.cache_clear()
+    try:
+        for _ in range(2):
+            photo = p.Photo(save(tmp_path / "house.png", DOOR))
+            photo.trace("door", DOOR)
+        assert len(calls) == 1
+        photo.trace("other", (290, 190, 430, 510))
+        assert len(calls) == 2
+    finally:
+        p._sam.cache_clear()
 
 
 def test_sam_finds_known_outlines(tmp_path):

@@ -42,8 +42,10 @@ bricks = [
 ]
 photo = [
     "contourpy>=1.3,<2",
+    "joblib>=1.5,<2",
     "numpy>=2,<3",
     "pillow>=11,<14",
+    "scipy>=1.16,<2",
     "shapely>=2.1,<3",
     "torch>=2.14,<3",
     "torchvision>=0.29,<1",

@@ -98,6 +98,20 @@ def _tangent(a, b, c, sign=1):
     )
 
 
+def spline_spans(p, closed: bool):
+    """The cubic Béziers, as four points each, of the curve that `Plot.spline` draws."""
+    n = len(p)
+    for i in range(n if closed else n - 1):
+        p0, p1, p2, p3 = (
+            p[(i + j) % n] if closed else p[min(max(i + j, 0), n - 1)] for j in (-1, 0, 1, 2)
+        )
+        if p1 != p2:
+            d2 = math.dist(p1, p2) ** 0.5  # Knot spacing of the span.
+            c1 = tuple(b + d2 / 3 * m for b, m in zip(p1, _tangent(p0, p1, p2)))
+            c2 = tuple(c - d2 / 3 * m for c, m in zip(p2, _tangent(p3, p2, p1, -1)))
+            yield p1, c1, c2, p2
+
+
 class Plot:
     """A page of width × height mm. Pen 1 (black, 0.35 mm) is selected."""
 
@@ -114,8 +128,9 @@ class Plot:
         self._section = None  # The id of the section being drawn, for the summary's checks.
         self._labels: list[Label] = []
         self._annotations: list[Annotation] = []
-        self._warnings: list[str] = []  # From drawing modules, for the summary.
-        self._overlay = None  # Lays the drawing over the photo that it traces, for `draw`.
+        self._notes: list[str] = []  # From drawing modules, for the summary.
+        self._warnings: list[str] = []
+        self._overlays = {}  # Lay the drawing over the photos that it traces, for `draw`.
 
     def comment(self, text: str, *, id: str | None = None) -> None:
         """Start a section: a CO comment on its own line names the commands that follow.
@@ -259,17 +274,7 @@ class Plot:
         p = _floats(points, 2, "spline")
         if fill and not closed:
             raise ConversionError("Only a closed spline can be filled")
-        n = len(p)
-        controls = []
-        for i in range(n if closed else n - 1):
-            p0, p1, p2, p3 = (
-                p[(i + j) % n] if closed else p[min(max(i + j, 0), n - 1)] for j in (-1, 0, 1, 2)
-            )
-            if p1 != p2:
-                d2 = math.dist(p1, p2) ** 0.5  # Knot spacing of the span.
-                c1 = tuple(b + d2 / 3 * m for b, m in zip(p1, _tangent(p0, p1, p2)))
-                c2 = tuple(c - d2 / 3 * m for c, m in zip(p2, _tangent(p3, p2, p1, -1)))
-                controls += [c1, c2, p2]
+        controls = [point for span in spline_spans(p, closed) for point in span[1:]]
         if not controls:
             raise ConversionError("spline needs at least two distinct points")
         start, *rest = _xy([p[0], *controls], 1, "spline")
@@ -360,6 +365,7 @@ class Plot:
         ):
             if overflow > 0.01:
                 lines.append(f"WARNING: ink extends {overflow:.1f} mm past the {edge} edge")
+        lines += self._notes
         lines += [f"WARNING: {text}" for text in dict.fromkeys(self._warnings)]
         lines += warnings(self._labels, self._annotations, data)
         return "\n".join(lines)
