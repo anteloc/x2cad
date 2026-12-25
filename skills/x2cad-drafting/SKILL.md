@@ -62,8 +62,7 @@ Run `uv run x2cad draw out/name/name.py`, with the script in its own folder unde
 | `drafting` | The sheet, views at a scale, dimensions, leaders, balloons, tables, title block, and the conventional symbols |
 | `cad` | Parts with a real 3D form whose views must agree: exact projections, hidden lines, sections, and occlusion between parts, such as a brake disc seen through wheel spokes |
 | `bricks` (the [x2cad-bricks skill](../x2cad-bricks/SKILL.md)) | LEGO builds: plans, elevations, sections and parts lists from real LDraw parts, in LDU |
-| `Plot` (the [x2cad-dsl skill](../x2cad-dsl/SKILL.md)) | Exact 2D geometry that has no model: simple outlines, hidden internals, glazing, lamps, center lines |
-| `sculpt` (the [x2cad-sculpt skill](../x2cad-sculpt/SKILL.md)) | Free-form outlines that are hard to model as solids: car bodies, seats, castings, ducts |
+| `Plot` (the [x2cad-dsl skill](../x2cad-dsl/SKILL.md)) | Exact 2D geometry that has no model: simple outlines, hidden internals, glazing, lamps, center lines. `plot.spline` for free-form outlines, such as car bodies, seats and castings. |
 
 ## Drafting practice
 

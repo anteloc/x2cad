@@ -8,8 +8,7 @@ The converter supports curves, [repeated SVG elements styled with CSS](docs/svg-
 [colored pens](#pens-and-color), [filled shapes and hatching](#solid-fills-and-hatching)
 and [outlined text](docs/text.md).
 You can also [draw HP-GL/2 with Python](#draw-with-python), a loop built for agents,
-[design LEGO builds](#lego-schematics) as plans and sections,
-and [sculpt organic shapes](#sculpt-organic-shapes) for artistic drawings.
+and [design LEGO builds](#lego-schematics) as plans and sections.
 See the [feature matrix and measured results](docs/feasibility.md) and
 [tested exports from Cairo, Chiplotle3 and vpype](docs/interoperability.md).
 
@@ -44,7 +43,6 @@ later for the skills. Run these in your project:
 | [Draw with Python](#draw-with-python) | | [x2cad-dsl](skills/x2cad-dsl/SKILL.md) |
 | Make [engineering drawings](#engineering-drawings) | `cad`, only for views of 3D models | [x2cad-drafting](skills/x2cad-drafting/SKILL.md) |
 | Design [LEGO builds](#lego-schematics) | `bricks` | [x2cad-bricks](skills/x2cad-bricks/SKILL.md) |
-| [Sculpt organic shapes](#sculpt-organic-shapes) | `sculpt` | [x2cad-sculpt](skills/x2cad-sculpt/SKILL.md) |
 | Convert to [PNG images](#png-images) | `preview` | |
 | [Preview and compare](#render-and-compare) as PNG | `preview` | |
 | Convert [DXF files](#dxf-exchange) | `dxf`, which `preview` includes | |
@@ -366,27 +364,6 @@ the LDraw Parts Library, licensed [CC BY 4.0](https://creativecommons.org/licens
 LEGO® is a trademark of the LEGO Group, which does not sponsor, authorize or endorse
 this project.
 
-## Sculpt organic shapes
-
-The sculpt DSL handles irregular, artistic forms. Shapes are signed distance
-fields built from strokes through joint points and from blobs. Smooth unions
-blend them like clay, and `pull` and `wobble` warp them. `outline`, `hatch` and
-`contours` ink them on an ordinary `Plot`. Install it with the `sculpt` extra.
-
-```python
-from x2cad import Plot
-from x2cad import sculpt as s
-
-plot = Plot(120, 160)
-finger = s.stroke([(45, 86), (42, 100), (40.5, 110), (39.5, 118)], [10, 9, 8.2, 7.6])
-hand = s.smooth_union(s.box((60, 66), (46, 50), round=16), finger, k=3.5)
-s.outline(plot, hand)
-s.hatch(plot, hand, 1.2, 35)
-```
-
-The [x2cad-sculpt skill](skills/x2cad-sculpt/SKILL.md) documents the
-method for agents.
-
 ## Render and compare
 
 Install CairoSVG's native Cairo library with `brew install cairo` on macOS or
@@ -468,7 +445,7 @@ destination. A write failure during comparison can leave a subset of the six fil
 ```sh
 git clone https://github.com/anteloc/x2cad.git
 cd x2cad
-uv sync --extra dxf --extra sculpt --extra cad --extra bricks
+uv sync --extra dxf --extra cad --extra bricks
 uv run --no-sync pytest -m 'not preview'
 uv run ruff check src tests tools
 uv run ruff format --check src tests tools

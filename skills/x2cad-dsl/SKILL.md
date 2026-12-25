@@ -7,7 +7,7 @@ description: 'Draw pictures as HP-GL/2 plotter files or PNG images by writing Py
 
 Write a Python script that builds a `Plot`. The `draw` command runs it, writes the HP-GL/2 program and renders two PNGs for you to inspect. Each `Plot` call emits one to three native HP-GL/2 commands, so the `.hgl` file is a readable trace of your code.
 
-For organic or artistic shapes such as hands, figures, trees or landscapes, use the [x2cad-sculpt skill](../x2cad-sculpt/SKILL.md). For engineering drawings with sheets, dimensions, sections and parts lists, use the [x2cad-drafting skill](../x2cad-drafting/SKILL.md). For LEGO builds, use the [x2cad-bricks skill](../x2cad-bricks/SKILL.md). To trace something in a photo, use the [x2cad-photo skill](../x2cad-photo/SKILL.md). All of them build on this `Plot`. If `uv run x2cad` is not found, see [Set up](#set-up).
+For engineering drawings with sheets, dimensions, sections and parts lists, use the [x2cad-drafting skill](../x2cad-drafting/SKILL.md). For LEGO builds, use the [x2cad-bricks skill](../x2cad-bricks/SKILL.md). To trace something in a photo, use the [x2cad-photo skill](../x2cad-photo/SKILL.md). All of them build on this `Plot`. If `uv run x2cad` is not found, see [Set up](#set-up).
 
 ## The loop
 
@@ -197,7 +197,6 @@ uv add "x2cad[preview] @ git+https://github.com/anteloc/x2cad"
 | Extra | Needed for |
 | --- | --- |
 | `preview` | The PNGs of `draw`, `sections render` and `to-img`, so for every drawing you inspect |
-| `sculpt` | The [x2cad-sculpt skill](../x2cad-sculpt/SKILL.md) |
 | `bricks` | The [x2cad-bricks skill](../x2cad-bricks/SKILL.md) |
 | `photo` | The [x2cad-photo skill](../x2cad-photo/SKILL.md). A large download, above all on Linux. |
 | `cad` | Views of 3D models in the [x2cad-drafting skill](../x2cad-drafting/SKILL.md). A large download. |
