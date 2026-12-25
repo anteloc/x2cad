@@ -40,7 +40,7 @@ uv run x2cad draw out/name/name.py
 uv run x2cad parts technic beam 5      # Find parts: number, name, size, reach
 ```
 
-Two complete drawings to follow: [brick-townhouse.py](https://raw.githubusercontent.com/anteloc/x2cad/master/examples/brick-townhouse/brick-townhouse.py) (facade, side, floor plan, courses, a `wall()` helper with staggered joints, a tree sub-model placed twice) and [piston-engine.py](https://raw.githubusercontent.com/anteloc/x2cad/master/examples/piston-engine/piston-engine.py) (section along a crankshaft, gears with pitch circles, balloons).
+Two complete drawings to follow are in the `examples/` folder of this skill: `brick-townhouse.py` (facade, side, floor plan, courses, a `wall()` helper with staggered joints, a tree sub-model placed twice) and `piston-engine.py` (section along a crankshaft, gears with pitch circles, balloons).
 
 **A nice drawing first.** The goal is a clear, good-looking schematic, soon, and not a perfect build. Whoever builds it, in 3D or with bricks in hand, solves geometry and stability later. So unless the user asks for a build that must hold together:
 

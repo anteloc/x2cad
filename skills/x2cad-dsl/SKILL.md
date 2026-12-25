@@ -145,7 +145,7 @@ Drawings to follow, if the project has any, are in `examples/<name>/` folders. N
 - Use Python for structure: functions for repeated parts (`def tree(x, y, size): ...`), loops for rows and rings, `math` for angles and slopes.
 - Work out shared points with code, for example where a chimney meets a roof slope, instead of guessing. Then check them on the grid preview.
 - For a physical pen plotter, prefer `fill_style("hatch")` to solid fills, and keep the spacing at or above the pen width.
-- For the exact syntax and semantics of the HP-GL/2 commands, x2cad has a separate reference skill: `npx skills add anteloc/x2cad --skill hpgl2`.
+- For the exact syntax and semantics of the HP-GL/2 commands, x2cad has a separate reference skill, `hpgl2`, which the user can add.
 
 ## Fix one part at a time
 
@@ -188,20 +188,18 @@ uv run x2cad sections render name.hgl -s fe-lamps --isolate --dpi 300 -o lamps.p
 
 ## Set up
 
-x2cad needs Python 3.13 or later. Add it to the project with [uv](https://docs.astral.sh/uv/), with the extras that the drawing needs. In a folder without a `pyproject.toml`, run `uv init --bare` first.
+**Never install anything on your own.** If something is missing, tell the user what it is, why the drawing needs it and how large it is, and let them install it or tell you to.
 
-```sh
-uv add "x2cad[preview] @ git+https://github.com/anteloc/x2cad"
-```
+- **x2cad itself:** `uv run x2cad` is not found. The user finds the steps in the [README](https://github.com/anteloc/x2cad#install).
+- **An extra:** x2cad stops with an error that has the command to add it. The other extras stay.
+- **One of these skills:** they use each other, so the user should have all that start with `x2cad-`. The README has the command.
 
-| Extra | Needed for |
-| --- | --- |
-| `preview` | The PNGs of `draw`, `sections render` and `to-img`, so for every drawing you inspect |
-| `bricks` | The [x2cad-bricks skill](../x2cad-bricks/SKILL.md) |
-| `photo` | The [x2cad-photo](../x2cad-photo/SKILL.md) and [x2cad-survey](../x2cad-survey/SKILL.md) skills. A large download, above all on Linux. |
-| `cad` | Views of 3D models in the [x2cad-drafting skill](../x2cad-drafting/SKILL.md). A large download. |
+| Extra | Needed for | Size, about |
+| --- | --- | --- |
+| `preview` | The PNGs of `draw`, `sections render` and `to-img`, so for every drawing you inspect | 150 MB |
+| `bricks` | The [x2cad-bricks skill](../x2cad-bricks/SKILL.md) | 50 MB |
+| `photo` | The [x2cad-photo](../x2cad-photo/SKILL.md) and [x2cad-survey](../x2cad-survey/SKILL.md) skills | 1 GB to 6 GB, depending on the OS |
+| `cad` | Views of 3D models in the [x2cad-drafting skill](../x2cad-drafting/SKILL.md) | 600 MB |
 
-- To add an extra later, run the same command with it, such as `x2cad[bricks]`. The others stay.
-- Don't install `x2cad` from PyPI. This project isn't published there, so that name could belong to someone else's package.
-- These skills use each other. To install any that are missing: `npx skills add anteloc/x2cad --skill 'x2cad-*'`.
+- x2cad isn't on PyPI, so a package with that name there could belong to someone else. Warn the user if they try it.
 - In a checkout of x2cad itself, run `uv sync --all-extras` instead.

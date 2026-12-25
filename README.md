@@ -135,8 +135,8 @@ npx skills add anteloc/x2cad --skill 'x2cad-*'
 | [x2cad-photo](skills/x2cad-photo/SKILL.md) | Turning photos into schematics, or tracing something in a photo | `photo` |
 | [x2cad-survey](skills/x2cad-survey/SKILL.md) | Measuring a real thing from several photos, to draw it from every side | `photo` |
 
-The skills also tell the agent which extras to install, and they read well as guides for people too.
-Then just ask. Here are three things to try.
+The skills also tell the agent which extras a drawing needs, so that it can ask you to add them. They
+read well as guides for people too. Then just ask. Here are three things to try.
 
 ### Make a technical drawing
 

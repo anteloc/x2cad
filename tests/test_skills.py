@@ -36,6 +36,15 @@ def test_agents_find_the_published_skills_in_this_repository():
         assert (ROOT / ".agents/skills" / skill.parent.name / "SKILL.md").samefile(skill)
 
 
+def test_the_bricks_skill_has_the_current_examples():
+    # Copies, as people get only the folder of the skill, and agents should not fetch code.
+    copies = sorted((ROOT / "skills/x2cad-bricks/examples").iterdir())
+    assert [copy.name for copy in copies] == ["brick-townhouse.py", "piston-engine.py", "tree.ldr"]
+    for copy in copies:
+        (original,) = ROOT.glob(f"examples/*/{copy.name}")
+        assert copy.read_bytes() == original.read_bytes(), f"Copy {original} to {copy}"
+
+
 def test_install_hints_do_not_point_to_pypi():
     # x2cad is not published there, so the name could belong to another package.
     for path in [ROOT / "README.md", *SKILLS, *ROOT.glob("src/x2cad/*.py")]:
