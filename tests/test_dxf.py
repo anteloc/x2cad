@@ -7,6 +7,7 @@ import pytest
 
 from x2cad import ConversionError, UnsupportedFeatureError, dxf_to_hpgl, hpgl_to_dxf
 from x2cad.hpgl import read_hpgl
+from x2cad.sections import Program
 
 ezdxf = pytest.importorskip("ezdxf")
 pytest.importorskip("PIL")
@@ -230,6 +231,41 @@ def test_pen_layer_ids_round_trip_color_changes_and_standard_widths():
     assert [e.rgb for e in lines] == [(0, 0, 255), (34, 56, 78), (255, 0, 0)]
     assert [e.dxf.lineweight for e in lines] == [18, 70, 70]
     assert read_hpgl(dxf_to_hpgl(exported)).items == read_hpgl(data).items
+
+
+def test_scale_writes_the_real_size_of_what_is_drawn():
+    # 10 x 5 mm on the sheet, at 1:20, with a filled square and a dot.
+    data = b"SP1;PW.5;PU400,200;PD800,400;PU0,0;PM0;PD40,0,40,40,0,40;PM2;FP;PU80,80;PD;PU;"
+    sheet, real = (decode(hpgl_to_dxf(data, scale=scale)).modelspace() for scale in (1, 1 / 20))
+    line, square, dot = real
+    assert (line.dxf.start, line.dxf.end) == ((200, 100), (400, 200))
+    assert line.dxf.lineweight == sheet[0].dxf.lineweight == 50
+    assert max(square.paths[0].vertices)[:2] == (20, 20)
+    assert dot.paths[0].edges[0].radius == pytest.approx(5)  # Half the pen, at the same scale.
+    for scale in (0, -1, float("inf")):
+        with pytest.raises(ConversionError, match="positive"):
+            hpgl_to_dxf(data, scale=scale)
+
+
+def test_sections_can_have_layers():
+    data = (
+        b'SP2;PD40,0;PU;CO "Door {#door}";PC2,34,56,78;PU0,40;PD40,40;PU;'
+        b'CO "Glass pane";PU0,80;PD40,80;PU;SP1;PU0,120;PD40,120;PU;'
+    )
+    lines = list(decode(hpgl_to_dxf(data, layers="sections")).modelspace())
+    assert [e.dxf.layer for e in lines] == ["PEN_002", "door", "glass-pane", "glass-pane"]
+    assert [e.rgb for e in lines] == [(255, 0, 0), (34, 56, 78), (34, 56, 78), (0, 0, 0)]
+    assert [e.dxf.layer for e in decode(hpgl_to_dxf(data)).modelspace()][-1] == "PEN_001"
+    with pytest.raises(ConversionError, match="CO comments"):
+        hpgl_to_dxf(b"SP1;PD40,40;", layers="sections")
+    with pytest.raises(ConversionError, match="pens or sections"):
+        hpgl_to_dxf(data, layers="colors")
+
+
+@pytest.mark.parametrize("name", ["house", "cad-bracket", "drafting"])
+def test_the_sections_draw_what_the_whole_file_draws(fixtures, name):
+    data = (fixtures / f"drawings/{name}.hgl").read_bytes()
+    assert [item for _, item in Program.read(data).drawn()] == read_hpgl(data).items
 
 
 def test_nonstandard_width_is_reported_once_and_rounded():

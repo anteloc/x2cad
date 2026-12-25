@@ -94,6 +94,18 @@ uv run --extra preview x2cad compare tests/fixtures/drawings/cad-bracket.hgl bra
 
 ![HPGL bearing bracket and corresponding DXF drawing](../artifacts/dxf/bracket.png)
 
+By default, the DXF has the size of the sheet and a layer per pen. Two options suit CAD better:
+
+```sh
+uv run --extra dxf x2cad to-dxf tests/fixtures/drawings/house.hgl -o house.dxf --scale 1:50 --layers sections
+```
+
+- `--scale 1:50` divides the coordinates by the scale of the drawing, so that what it shows has
+  its real size. Lineweights stay those of the sheet. If the sheet has views at several scales,
+  only those at this one get their real size.
+- `--layers sections` gives a layer to each section that a `CO` comment starts, named after its
+  id. Reimporting such a file keeps the colors and widths, but not the pen numbers.
+
 The writer creates ASCII DXF R2010 (`AC1024`) in millimeters. The initial
 view frames the plot. A supplied page sets the view and provides the
 physical bounds for HPGL clipping, scaling and rotation.
@@ -105,7 +117,7 @@ physical bounds for HPGL clipping, scaling and rotation.
 | Dashes | Individual drawn segments |
 | Solid areas and dots | Solid `HATCH` regions with holes, or circular boundaries for dots |
 | Labels and annotations | Outlined glyphs and plotted linework. Keep the source for editable wording or dimensions |
-| Pen | Layer such as `PEN_005`, with true color stored per entity so pen changes survive |
+| Pen | Layer such as `PEN_005`, unless layers are by section, with true color stored per entity so pen changes survive |
 
 DXF supports a fixed set of lineweights. The writer uses the nearest positive
 standard value and reports approximations in a warning. A layer named
@@ -122,6 +134,7 @@ data = source.read_bytes()
 plot = dxf_to_hpgl(data, dxf_units="mm")
 Path("plate.hgl").write_bytes(plot)
 Path("roundtrip.dxf").write_bytes(hpgl_to_dxf(plot))
+Path("real-size.dxf").write_bytes(hpgl_to_dxf(plot, scale=1 / 50))
 
 # Requires the preview extra
 Path("plate.png").write_bytes(render_dxf(data, dxf_units="mm", dpi=203))

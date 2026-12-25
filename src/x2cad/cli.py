@@ -310,6 +310,19 @@ def main(argv: list[str] | None = None) -> None:
                 type=float,
                 help="Draw solid fills with parallel pen strokes at this spacing in mm",
             )
+        if name == "to-dxf":
+            command.add_argument(
+                "--scale",
+                type=_scale,
+                default=1,
+                help="Scale of the drawing, such as 1:20, to write its real size instead",
+            )
+            command.add_argument(
+                "--layers",
+                choices=("pens", "sections"),
+                default="pens",
+                help="Give each pen a layer, or each section that a CO comment names",
+            )
         if name == "to-img":
             _units_option(command, "unitless input with a page size, a scale or a DPI")
             _image_options(command)
@@ -387,7 +400,12 @@ def main(argv: list[str] | None = None) -> None:
         elif args.command == "to-dxf":
             if file_format(args.input) != "hpgl":
                 raise ConversionError("to-dxf requires HPGL input")
-            result = hpgl_to_dxf(args.input.read_bytes(), page_size_mm=args.page_size_mm)
+            result = hpgl_to_dxf(
+                args.input.read_bytes(),
+                page_size_mm=args.page_size_mm,
+                scale=args.scale,
+                layers=args.layers,
+            )
         elif args.command == "to-svg":
             if args.input.suffix.lower() == ".dxf":
                 raise ConversionError("to-svg requires HPGL input")

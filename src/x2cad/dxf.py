@@ -4,8 +4,9 @@ import math
 import re
 import warnings
 from contextlib import contextmanager
+from dataclasses import replace
 from io import StringIO
-from itertools import pairwise
+from itertools import pairwise, repeat
 
 from .coordinates import clip_segment
 from .curves import TOLERANCE_MM
@@ -295,8 +296,34 @@ def read_dxf(data: bytes, dxf_units: str | None = None, page: Frame | None = Non
     return Drawing(items, page).require_ink()
 
 
+def _real_size(drawing: Drawing, scale: float) -> Drawing:
+    """The geometry divided by the scale. Line widths stay those of the sheet, as in CAD."""
+
+    def real(points):
+        return tuple((x / scale, y / scale) for x, y in points)
+
+    page = drawing.page
+    if page:
+        page = Frame(*(v / scale for v in (page.x, page.y, page.width, page.height)))
+    items = [
+        replace(item, contours=tuple(map(real, item.contours)))
+        if isinstance(item, Fill)
+        else replace(item, points=real(item.points))
+        for item in drawing.items
+    ]
+    return Drawing(items, page)
+
+
 @dxf_errors()
-def write_dxf(drawing: Drawing) -> bytes:
+def write_dxf(drawing: Drawing, *, scale: float = 1, layers=None) -> bytes:
+    """Write what the drawing shows at its real size: the sheet size divided by `scale`.
+
+    `layers` names the layer of each item. An item without a name goes on the layer of its pen.
+    """
+    if not math.isfinite(scale) or scale <= 0:
+        raise ConversionError("The scale of the drawing must be a positive number")
+    if scale != 1:
+        drawing = _real_size(drawing, scale)
     doc = ezdxf.new("R2010", units=units.MM)
     model = doc.modelspace()
     ink = drawing.ink_frame()
@@ -308,9 +335,9 @@ def write_dxf(drawing: Drawing) -> bytes:
         center=(frame.x + frame.width / 2, frame.y + frame.height / 2),
     )
     rounded = {}
-    for item in drawing.items:
+    for item, name in zip(drawing.items, layers or repeat(None)):
         pen = item.pen
-        layer = f"PEN_{pen.index or 1:03d}"
+        layer = name or f"PEN_{pen.index or 1:03d}"
         if layer not in doc.layers:
             doc.layers.add(layer).rgb = pen.rgb
         attrs = {"layer": layer, "true_color": ezdxf.colors.rgb2int(pen.rgb)}
@@ -324,7 +351,7 @@ def write_dxf(drawing: Drawing) -> bytes:
         points = item.points
         if all(p == points[0] for p in points):
             hatch = model.add_hatch(dxfattribs=attrs)
-            hatch.paths.add_edge_path().add_arc(points[0], pen.width / 2, 0, 360)
+            hatch.paths.add_edge_path().add_arc(points[0], pen.width / 2 / scale, 0, 360)
             continue
         weight = min(VALID_DXF_LINEWEIGHTS[1:], key=lambda w: abs(w - 100 * pen.width))
         if not math.isclose(weight / 100, pen.width):

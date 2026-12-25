@@ -158,6 +158,14 @@ class Program:
         """What the section draws, in the state the rest of the program leaves for it."""
         return interpret(self.isolate([section]).hpgl(), page).items
 
+    def drawn(self, page: Frame | None = None) -> list[tuple]:
+        """Everything that the program draws, in order, as (section id, item).
+
+        The id is None for what comes before the first section.
+        """
+        items = [(None, item) for item in interpret(self.preamble.encode(ENCODING), page).items]
+        return items + [(s.id, item) for s in self.sections for item in self.items(s, page)]
+
     def replace(self, part: "Program") -> "Program":
         """Apply the sections of `part` that were edited, matched by id. Ignore its preamble."""
         mine = {s.id: s for s in self.sections}
