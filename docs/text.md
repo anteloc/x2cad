@@ -17,7 +17,7 @@ uv run --extra preview x2cad compare tests/fixtures/drawings/ticket.svg ticket.h
 ![SVG ticket and its plotted outlines](../artifacts/ticket.png)
 
 HarfBuzz shapes left-to-right runs. FontTools extracts glyph contours.
-The same [curve tolerance](curves.md), [fills and optional hatching](../README.md#solid-fills-and-hatching)
+The same [curve tolerance](curves.md), [fills and optional hatching](converting.md#solid-fills-and-hatching)
 apply to letters and other paths. Detailed text can exceed a plotter’s
 polygon memory. Use `--hatch-spacing-mm` for a device that needs pen strokes,
 and check that the spacing and pen width leave small counters open.

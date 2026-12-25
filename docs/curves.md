@@ -10,7 +10,7 @@ circles or Bézier control points would require reconstructing those primitives.
 
 ## Try both directions
 
-Run these commands after [setting up previews](../README.md#render-and-compare).
+Run these commands after [setting up previews](previews.md).
 Use the original page dimensions when importing the plot to retain margins.
 
 ```sh

@@ -74,7 +74,7 @@ def _cairosvg():
     except (ImportError, OSError) as exc:
         raise PreviewError(
             "SVG previews require x2cad[preview] and the native Cairo library. "
-            "See README.md for Cairo installation and macOS library-path setup."
+            "To install it, see https://github.com/anteloc/x2cad/blob/master/docs/previews.md"
         ) from exc
     finally:
         if use_homebrew:

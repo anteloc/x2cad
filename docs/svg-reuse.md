@@ -8,7 +8,7 @@ and width on the dial and hides the construction lines. The plot contains
 
 ![Compass rose rendered from SVG and the converted HPGL](../artifacts/reuse/compass.png)
 
-After [installing previews](../README.md#render-and-compare), run these commands
+After [installing previews](previews.md), run these commands
 from the checkout.
 
 ```sh
@@ -50,7 +50,7 @@ an instance. Symbol and nested SVG viewports require separate clipping support.
   when the parent with class `ticks` is part of that copy.
 - Paint accepts `inherit`, `initial` and `unset`. A `currentColor` stroke
   must resolve to an opaque color. The SVG preview uses the effective stroke
-  width, caps and joins. HPGL uses [indexed pens](../README.md#pens-and-color).
+  width, caps and joins. HPGL uses [indexed pens](converting.md#pens-and-color).
 - A child may reset `visibility: hidden` with `visibility: visible`.
   An ancestor with `display: none` or zero opacity suppresses the entire group.
 

@@ -59,8 +59,8 @@ extra ink only within the maximum miter reach at those locations.
 ## Reproduce the checks
 
 Run the following from the repository root after following the
-[preview](../README.md#render-and-compare) and
-[reference renderer](../README.md#development-and-validation) setup instructions.
+[preview](previews.md) and
+[reference renderer](../CONTRIBUTING.md) setup instructions.
 Ordinary tests read the saved fixtures and need no exporter packages.
 
 ```sh
@@ -73,7 +73,7 @@ The preview cases write comparisons to the individual test directories under
 To regenerate all six inputs, run the [generator](../tools/generate_exports.py)
 in its isolated uv environment. It uses Cairo 1.18.4 via cairocffi 1.7.1,
 Chiplotle3 0.4.5 and vpype 1.15.0. Install native Cairo separately. On macOS,
-use the Homebrew library path described in the README if needed.
+set the [Homebrew library path](previews.md#install-cairo) if needed.
 
 ```sh
 uv run --python 3.13 tools/generate_exports.py

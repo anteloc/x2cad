@@ -1,478 +1,199 @@
 # x2cad
 
-Convert SVG and [DXF drawings](docs/dxf.md) to and from raw HP-GL/2 at their
-original physical scale. Optional PNG previews let you inspect all three
-formats and compare the drawing before and after conversion.
+**Technical drawings as code.** Describe a drawing in a few lines of Python, or ask your AI agent
+for it. Then take it to CAD as DXF, to the web as SVG, to a document as PNG, or to a pen plotter.
 
-The converter supports curves, [repeated SVG elements styled with CSS](docs/svg-reuse.md),
-[colored pens](#pens-and-color), [filled shapes and hatching](#solid-fills-and-hatching)
-and [outlined text](docs/text.md).
-You can also [draw HP-GL/2 with Python](#draw-with-python), a loop built for agents,
-and [design LEGO builds](#lego-schematics) as plans and sections.
-See the [feature matrix and measured results](docs/feasibility.md) and
-[tested exports from Cairo, Chiplotle3 and vpype](docs/interoperability.md).
-
-![A 90 × 60 mm camera rendered from the original SVG and converted HPGL](artifacts/curves/forward.png)
-
-Inspect the [native HPGL camera converted to SVG](artifacts/curves/reverse.png)
-or the [scaled and clipped lake scene](artifacts/scaling/alpine-lake.png).
-The [straight-line example](artifacts/forward/side-by-side.png) includes an
-[overlay](artifacts/forward/overlay.png) and [pixel differences](artifacts/forward/difference.png).
+<img src="artifacts/cad-bracket.png" width="720" alt="A bearing bracket in front, top, section and isometric views">
 
 ## Install
 
-You need Python 3.13 or later with [uv](https://docs.astral.sh/uv/), and Node.js 22.20 or
-later for the skills. Run these in your project:
+You need Python 3.13 or later and [uv](https://docs.astral.sh/uv/). In your project, run:
 
-1. Add the Python package, with the extras you need from the table below:
+```sh
+uv add "x2cad[preview] @ git+https://github.com/anteloc/x2cad"
+```
+
+Starting from an empty folder? Run `uv init --bare` first.
+
+### Extras
+
+Extras are optional parts of a Python package. You name them in square brackets, such as `[preview]`
+in the command above. x2cad on its own is small: it draws, and converts between SVG and HP-GL/2. Some
+jobs need much larger libraries, such as a 3D engine or an AI model that finds shapes in photos. They
+come as extras, so that you only download what you use.
+
+| Extra | When... | Dependencies | Size |
+| --- | --- | --- | --- |
+| `preview` | You want to see your drawings, so nearly always: previews, PNG images and comparing two drawings. Includes `dxf`. | CairoSVG, PyMuPDF, ezdxf, Pillow | 150 MB |
+| `dxf` | You only convert DXF files, such as on a server, and need no images | ezdxf, Pillow | 100 MB |
+| `bricks` | You create LEGO schematics | NumPy, Shapely | 50 MB |
+| `cad` | You draw views and sections of 3D models | build123d, with the OpenCascade 3D engine | 600 MB |
+| `photo` | You turn photos into schematics, or trace something in them | PyTorch, Transformers, SciPy, and the SAM 2.1 model, downloaded on first use | 1 GB to 6 GB, depending on the OS |
+
+Sizes are approximate, on disk, and extras share some libraries. To install several, separate them
+with commas, as in `x2cad[preview,bricks]`.
+
+To show SVG files, `preview` also needs [Cairo](docs/previews.md#install-cairo), which you install
+separately.
+
+For example, to create LEGO schematics:
+
+1. Repeat the install command with the `bricks` extra:
 
    ```sh
-   uv add "x2cad[preview] @ git+https://github.com/anteloc/x2cad"
-   uv run x2cad --help
+   uv add "x2cad[preview,bricks] @ git+https://github.com/anteloc/x2cad"
    ```
 
-2. Add the [skills](skills), which teach your AI agents to draw with x2cad, and to inspect
-   and fix what they draw:
+2. Get the LDraw parts library, which has the shapes of the bricks. BrickLink Studio includes it, so
+   if you have Studio, skip this step. If not, download
+   [complete.zip](https://library.ldraw.org/library/updates/complete.zip) (137 MB) and unzip it in
+   your home folder.
+
+3. Check that x2cad finds the parts:
 
    ```sh
-   npx skills add anteloc/x2cad --skill 'x2cad-*'
+   uv run x2cad parts brick 2 x 4
    ```
 
-| To | Extra | Skill |
-| --- | --- | --- |
-| [Draw with Python](#draw-with-python) | | [x2cad-dsl](skills/x2cad-dsl/SKILL.md) |
-| Make [engineering drawings](#engineering-drawings) | `cad`, only for views of 3D models | [x2cad-drafting](skills/x2cad-drafting/SKILL.md) |
-| Design [LEGO builds](#lego-schematics) | `bricks` | [x2cad-bricks](skills/x2cad-bricks/SKILL.md) |
-| Convert to [PNG images](#png-images) | `preview` | |
-| [Preview and compare](#render-and-compare) as PNG | `preview` | |
-| Convert [DXF files](#dxf-exchange) | `dxf`, which `preview` includes | |
+   The first one listed is `3001`, the classic 2 x 4 brick.
 
-Converting SVG needs no extras. Combine extras with commas, as in `x2cad[preview,bricks]`.
-With the skills installed, ask your agent for a drawing as usual:
+4. [Ask your agent](#design-a-lego-build) for a build, or write the script yourself with the
+   [x2cad-bricks](skills/x2cad-bricks/SKILL.md) guide.
 
-> Draw the floor plan of a small LEGO garage, with dimensions and a parts list.
+## Your first drawing
 
-To use the `x2cad` command outside a project, install it as a tool:
-
-```sh
-uv tool install "x2cad[preview] @ git+https://github.com/anteloc/x2cad"
-```
-
-The commands in the rest of this README use files from this repository, so run them from a
-[checkout](#development-and-validation).
-
-## Convert
-
-```sh
-uv run x2cad to-hpgl tests/fixtures/drawings/line-art.svg -o drawing.hgl
-uv run x2cad to-svg drawing.hgl -o drawing.svg
-uv run x2cad to-svg drawing.hgl -o page.svg --page-size-mm 60 40
-uv run x2cad to-svg tests/fixtures/drawings/alpine-lake.hgl -o lake.svg --page-size-mm 100 60
-```
-
-Set the root SVG `width` and `height` to specify the physical plot size.
-Supported units are `px`, `mm`, `cm`, `in`, `pt`, `pc` and `q`. CSS pixels are
-1/96 inch. HPGL uses 40 plotter units/mm.
-
-With only a `viewBox`, the converter treats its width and height as CSS pixels.
-For example, `viewBox="0 0 900 900"` gives a 238.125 mm square page. Set just
-`width="100mm"` on that SVG to get a 100 mm square. The converter and preview
-use the `viewBox` aspect ratio to infer the missing or `auto` dimension.
-Without a `viewBox`, both dimensions are required.
-
-Use opaque colors and set `fill="none"` for outlines only. SVG supports lines, polylines,
-polygons, rectangles with or without rounded corners, circles, ellipses and
-paths including `A`, `C`, `S`, `Q`, `T` and their relative forms. Groups and
-affine transforms are supported. A local `<use href="#id">` can repeat a shape,
-group or another instance. Embedded stylesheets and inline styles control
-paint and visibility. See the [compass example](tests/fixtures/drawings/compass.svg) and
-[its plotted output](artifacts/reuse/compass.png). Dashed strokes,
-symbol viewports, SVG clipping paths and external references remain unsupported.
-
-HPGL input accepts `IN`, `DF`, `SP`, `PA`, `PR`, `PU`, `PD`, comments (`CO`), circles (`CI`),
-center and three-point arcs (`AA`, `AR`, `AT`, `RT`), cubic Béziers (`BZ`, `BR`) and
-dashed line types (`LT`, `UL`).
-The [scaling and windowing guide](docs/scaling.md) covers scaling points
-(`IP`, `IR`), user units (`SC`), clipping (`IW`) and page rotation (`RO`).
-`DF` restores absolute plotting, turns off scaling and clears the window.
-It preserves the scaling points, orientation, selected pen, position and
-pen contact. Device-specific commands such as `PS` are unsupported.
-Both writers approximate curves with connected straight segments. SVG curves
-and HPGL Béziers use a 0.02 mm tolerance after transforms. HPGL output rounds
-vertices to integer coordinates, adding at most 0.0125 mm per axis. Incoming
-HPGL circles and arcs follow their specified chord angle (5° by default).
-See [curve accuracy and examples](docs/curves.md) for the combined error bound.
-
-Without a page size, HPGL-to-SVG fits visible ink at its original physical scale.
-Bounds include the filled areas and half the width of each stroke on either
-side of its centerline. Supply `--page-size-mm` to keep margins and clip
-to the page. A nonzero rotation, percentage scaling points or a scale that relies
-on the default page corners requires a page size. Use the same dimensions for
-conversion and preview. Reconstructed SVG strokes default to 0.35 mm with a miter limit of 5.
-HPGL joins the ends of a stroke that returns to its starting point. This can
-change how an open SVG path looks at that point. Original caps and joins,
-document structure and blank page dimensions are not round-tripped.
-
-## DXF exchange
-
-Install the `dxf` extra for 2D model-space conversion. The `preview` extra
-also includes the DXF dependencies. These commands use the OpenSCAD plate
-and HPGL bearing bracket included in the repository.
-
-```sh
-uv run --extra dxf x2cad to-hpgl tests/fixtures/drawings/plate.dxf --dxf-units mm -o plate.hgl
-uv run --extra dxf x2cad to-dxf tests/fixtures/drawings/cad-bracket.hgl -o bracket.dxf
-uv run --extra preview x2cad compare tests/fixtures/drawings/plate.dxf plate.hgl --dxf-units mm --output-dir plate-check
-```
-
-DXF input keeps its CAD origin, including negative coordinates. Supply
-`--dxf-units` when the drawing has no units. DXF output uses millimeters,
-editable lines and polylines, solid hatches and one layer per pen.
-Curves become segments and labels become outlines.
-
-See the [DXF guide](docs/dxf.md) for units, supported entities, Python usage
-and verification. Inspect the [plate](artifacts/dxf/plate.png) and
-[bearing bracket](artifacts/dxf/bracket.png) comparisons.
-
-## PNG images
-
-`to-img` converts SVG, DXF or HPGL to a PNG image. The longer side has 3000 pixels
-unless you set a size or a scale, so a small icon and the plan of a building both
-give a readable image. It needs the `preview` extra, and SVG input also needs
-[Cairo](#render-and-compare).
-
-```sh
-uv run --extra preview x2cad to-img tests/fixtures/drawings/compass.svg -o compass.png
-uv run --extra preview x2cad to-img tests/fixtures/drawings/plate.dxf -o plate.png --width-px 1200
-uv run --extra preview x2cad to-img tests/fixtures/drawings/plate.dxf -o print.png --dxf-units mm --scale 1:2 --dpi 300
-```
-
-See the [image guide](docs/images.md) for exact sizes, page margins, line widths and
-the Python functions.
-
-## Pens and color
-
-The [pen example](tests/fixtures/drawings/pens.svg) uses three opaque RGB colors and four
-widths. [Compare the two renders](artifacts/pens.png). The writer reserves
-pen 1 for black and assigns other colors from 2 in first-use order. It sends
-`NP` to size the palette, `PC` for RGB, `SP` to select and `PW` for widths in mm.
-Color plots require a palette-capable interpreter. A physical plotter needs
-matching pens installed. Black 0.35 mm artwork keeps the short single-pen stream.
-
-On input, pen 0 stays transparent. Unspecified pens 1–7 default to black,
-red, green, yellow, blue, magenta and cyan. Higher numbers through 255 default
-to black. SVG paths retain nondefault pen IDs in `data-hpgl-pen`.
-`WU1` makes widths percentages of the P1–P2 diagonal and requires both points
-or a page size. `WU0` restores metric widths. We approximate a device hairline
-(`PW0`) with one plotter unit. For nonuniform SVG transforms we use the
-area-equivalent width, multiplying by the square root of the absolute determinant.
-
-## Solid fills and hatching
-
-The [record example](tests/fixtures/drawings/record.svg) combines compound fills, holes and
-strokes. [Compare the result](artifacts/record.png). Closed and open subpaths
-in a shape share its SVG `fill-rule`. The converter closes each boundary for
-filling, then plots the original strokes separately in document order.
-
-```sh
-uv run x2cad to-hpgl tests/fixtures/drawings/record.svg -o solid.hgl
-uv run x2cad to-hpgl tests/fixtures/drawings/record.svg -o hatched.hgl --hatch-spacing-mm 0.3
-```
-
-By default, filled shapes use native polygon mode (`PM0`, `PM1`, `PM2`) with
-`FP0` for even-odd or `FP1` for nonzero winding. For a pen plotter, pass
-`hatch_spacing_mm=0.3` in Python or the CLI flag above to replace solid fills
-with parallel 0.35 mm pen strokes. Spacing must be at least one plotter unit
-(0.025 mm). Gaps smaller than a pen width can close. Features narrower than
-the spacing can fall between lines. Overlapping ink depends on the physical pens.
-
-HPGL import supports polygon outlines (`EP`), rectangles (`EA`, `ER`, `RA`,
-`RR`), wedges (`EW`, `WG`) and solid, hatched and cross-hatched fills
-(`FT1`–`FT4`). Hatch spacing defaults to 1% of the scaling diagonal.
-Both conversion and preview use Clipper for area intersections. The output
-stores hatch marks as strokes. Gradients, transparency and raster patterns
-remain outside the supported profile.
-
-## Text and labels
-
-The converter turns SVG `<text>` and simple `<tspan>` elements into plotted
-outlines. In the other direction, it turns ASCII HPGL `LB` labels into filled
-SVG paths. Both use the packaged Roboto fonts regardless of the requested
-family or device font. Keep the original file to edit the wording.
-
-Try the [ticket in SVG](tests/fixtures/drawings/ticket.svg) or [HPGL](tests/fixtures/drawings/labels.hgl).
-The [text guide](docs/text.md) shows both comparisons and explains sizing,
-anchoring, rotation and font substitution.
-
-## Draw with Python
-
-A drawing script builds a `Plot` in millimeters, with the origin at the bottom
-left and Y up. Each call emits native HP-GL/2, so the output reads like assembly
-for the script. For example, `plot.circle((50, 30), 10)` becomes `PU2000,1200;CI400;`.
-`plot.comment("Red hatched roof")` writes `CO "Red hatched roof";` on its own line
-to label the section that follows. `plot.line_type("center")` switches later lines
-to ISO 128-2 dash patterns with native `LT`, and `plot.spline(points)` draws a smooth
-curve through points as native Béziers.
-
-```python
-from x2cad import Plot
-
-plot = Plot(120, 80)
-plot.comment("Red hatched roof")
-plot.pen(2, color="firebrick")
-plot.fill_style("hatch", spacing=1.2, angle=30)
-plot.polygon([(16, 45), (40, 62), (64, 45)], fill=True)
-plot.comment("Centered caption")
-plot.pen(1)
-plot.text((60, 6), "HOME SWEET HOME", size=5, anchor="center")
-```
-
-`draw` runs the script and writes the HPGL, a PNG preview and a preview over
-a labeled millimeter grid. It also prints the ink bounds and warns about ink
-outside the page. It also checks the drawing as a reviewer would. Text crossed
-by lines, overlapping text, crossing leaders or dimension lines, and text under
-1.8 mm are each reported with the sections involved and a position. Script
-errors print a normal traceback. Previews need the preview extra but not Cairo.
-
-```sh
-mkdir -p out/house
-uv run --extra preview x2cad draw tests/fixtures/drawings/house.py -o out/house/house.hgl
-```
-
-![The house drawing over its millimeter grid](artifacts/house-grid.png)
-
-An agent can view the images, correct the script and run it again. The
-[x2cad-dsl skill](skills/x2cad-dsl/SKILL.md) documents the loop and every
-method for agents. [The house test drawing](tests/fixtures/drawings/house.py) uses all of them.
-
-### Work on sections
-
-Each comment starts a section that runs to the next comment. A section's id is
-`{#id}` at the end of the comment, set with `plot.comment("Front lamps", id="fe-lamps")`.
-Without one, the id is a slug of the comment, `front-lamps`. Ids stay the same
-when sections move or their commands change. The `sections` commands work on
-one or more sections of any HPGL file. `-s` selects by id, by index or by part
-of a title:
-
-```sh
-uv run x2cad sections list tests/fixtures/drawings/house.hgl              # ids, pens and ink bounds
-uv run x2cad sections show tests/fixtures/drawings/house.hgl -s red-hatched-roof
-uv run --extra preview x2cad sections render tests/fixtures/drawings/house.hgl -s roof -o roof.png
-uv run x2cad sections extract tests/fixtures/drawings/house.hgl -s red-hatched-roof -o part.hgl
-uv run x2cad sections replace tests/fixtures/drawings/house.hgl part.hgl -o fixed.hgl
-uv run x2cad sections diff tests/fixtures/drawings/house.hgl fixed.hgl
-```
-
-`render` draws the selection over the faded page, or alone with `--isolate`.
-`extract` keeps the pen and fill state the selection needs, and reduces every
-other section to a stub that draws nothing. `replace` puts back only the
-sections that were edited, matched by id. When `draw` overwrites a file, it
-lists the sections that changed, were added, removed or moved, or now draw
-differently because of state another section sets. `stamp` writes implicit
-ids into a file's comments.
-
-## Engineering drawings
-
-The drafting module adds ISO drawing conventions to a `Plot`: sheet frames with
-grid zones, title blocks, parts lists, views at a scale, dimensions in model
-millimeters, center lines, section planes, details, balloons and simplified
-springs, threads and bearings. Labels can use the Roman-8 symbols Ø ± °.
+Save this as `plate.py`:
 
 ```python
 from x2cad import Plot
 from x2cad import drafting as d
 
-plot = Plot(420, 297)
-d.pens(plot, 0.5)
-sheet = d.sheet(plot)
-front = d.View(plot, (50, 215), scale=1)
-front.chain([(0, -8), (28, -15), (70, -20)], -33)
-front.linear((34, -15), (34, 15), 0, axis="y", text="Ø{} k6", at=0.72)
+plot = Plot(120, 80)  # The page in millimeters, with (0, 0) at the bottom left
+d.pens(plot)  # Thick lines for the part, thin ones for its dimensions
+
+plot.comment("Plate with a hole in each corner")
+plot.rect((30, 25), (60, 40))
+for x in (38, 82):
+    for y in (33, 57):
+        plot.circle((x, y), 3)
+
+plot.comment("Dimensions")
+view = d.View(plot, (0, 0), scale=1)
+view.linear((30, 25), (90, 25), -10)  # 10 mm below the plate. It measures the 60 itself.
+view.linear((30, 25), (30, 65), 10)
+view.leader((82, 60), (95, 72), "4 X Ø6")
 ```
 
-![A shaft assembly drawing with a section, a detail, a parts list and a title block](artifacts/drafting.png)
-
-[The shaft assembly](tests/fixtures/drawings/drafting.py) uses most of the module. The
-[x2cad-drafting skill](skills/x2cad-drafting/SKILL.md) documents the API
-and drafting practice for agents.
-
-### Views from 3D models
-
-With the `cad` extra, `x2cad.cad` draws a [build123d](https://build123d.readthedocs.io)
-solid model on a drafting view. The views are exact projections with hidden lines from the
-OpenCascade kernel, and sections hatch each part's cut faces. Dimensions take
-model points through `cad.project`, so every view and value agrees with the model.
-
-```python
-from build123d import Box, Cylinder
-from x2cad import cad
-
-part = Box(120, 80, 12) - Cylinder(5, 20)
-cad.view(front, part, "front")  # Visible edges thick, hidden edges dashed
-cad.section(side, [part], "left", 0)  # Cut at X = 0 and hatched
-front.linear(cad.project((-60, 0, 0)), cad.project((60, 0, 0)), -12, axis="x")
-```
+Now draw it:
 
 ```sh
-mkdir -p out/cad-bracket
-uv run --extra preview --extra cad x2cad draw tests/fixtures/drawings/cad-bracket.py -o out/cad-bracket/cad-bracket.hgl
+uv run x2cad draw plate.py
 ```
 
-![A bearing bracket in front, top, section and isometric views from one 3D model](artifacts/cad-bracket.png)
+![The plate with its dimensions, over a millimeter grid](artifacts/readme/first-drawing.png)
 
-## LEGO schematics
+You get three files:
 
-With the `bricks` extra, `x2cad.bricks` draws LEGO builds as schematics, for people
-who build them with physical bricks or for agents that need a 2D draft first. It
-places real [LDraw](https://www.ldraw.org) parts and `.ldr` or `.mpd` models once, then
-draws floor plans, facades, sections, layers and parts lists from that one design. The
-build is in LDU, LDraw's unit (a stud is 20 wide and a brick 24 high), and views are
-drawn to scale. Dimensions and grids can also count studs, bricks and plates.
+- **`plate.hgl`** is the drawing, in HP-GL/2, the language of pen plotters. It is plain text, so you
+  can read it and diff it.
+- **`plate.png`** is a preview.
+- **`plate-grid.png`** is the preview above. Its grid tells you where everything is, so you know
+  which numbers to change. Edit the script, draw again, and repeat until it is right.
 
-```python
-from x2cad import bricks as b
+`draw` also warns you about common mistakes, such as overlapping text or lines that run off the page.
 
-wall = [b.part("3001", (x, -24, 0), "red") for x in (40, 120, 200)]
-wall += [b.part("3001", (x, -48, 0), "white") for x in (80, 160)]
-front = b.View(plot, (30, 160), 1 / 2, look="front")
-front.stud_grid(wall)
-front.draw(wall, fill=True)
-front.linear((0, -48), (240, -48), 8, axis="x")  # Writes 240
-front.linear((0, -48), (240, -48), 14, axis="x", text="{studs} STUDS")  # Writes 12 STUDS
-b.parts_list(plot, (250, 280), wall)
-```
+## Convert
 
-![A LEGO townhouse with facade, side, floor plan, courses, isometric view and parts list](examples/brick-townhouse/brick-townhouse.png)
+Turn the drawing into the format you need. It keeps its real size:
 
 ```sh
-uv run --extra preview --extra bricks x2cad draw examples/brick-townhouse/brick-townhouse.py -o out/brick-townhouse/brick-townhouse.hgl
-uv run --extra bricks x2cad parts technic beam 5
+uv run x2cad to-dxf plate.hgl -o plate.dxf
+uv run x2cad to-svg plate.hgl -o plate.svg
+uv run x2cad to-img plate.hgl -o plate-large.png
 ```
 
-It needs the LDraw parts library. If you have BrickLink Studio, it uses Studio's. If not,
-download [complete.zip](https://library.ldraw.org/library/updates/complete.zip) and unzip
-it in your home folder, or set `LDRAWDIR` to the folder that holds `parts/` and `p/`.
-
-See the [townhouse](examples/brick-townhouse/brick-townhouse.py) and
-[piston engine](examples/piston-engine/piston-engine.py) examples. The
-[x2cad-bricks skill](skills/x2cad-bricks/SKILL.md) documents the API and LEGO
-design practice for agents.
-
-Parts are read with [ldraw2svg](https://github.com/anteloc/ldraw2svg), included under
-its [MIT license](src/x2cad/_vendor/ldraw2svg.LICENSE). The example drawings show parts from
-the LDraw Parts Library, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-LEGO® is a trademark of the LEGO Group, which does not sponsor, authorize or endorse
-this project.
-
-## Render and compare
-
-Install CairoSVG's native Cairo library with `brew install cairo` on macOS or
-`sudo apt-get install libcairo2` on Debian or Ubuntu. For other platforms,
-see the [CairoSVG instructions](https://cairosvg.org/documentation/).
-The other preview dependencies come with the `preview` extra.
-
-The renderer checks the default Homebrew library directory on Apple Silicon.
-If macOS still cannot find Cairo, set the search path in your shell.
+It works the other way too. `to-hpgl` turns an SVG or DXF file into HP-GL/2:
 
 ```sh
-export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix)/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
+uv run x2cad to-hpgl plate.svg -o plotter.hgl
 ```
 
-Use `render` for one PNG or `compare` to pair HPGL with SVG or DXF.
-Put the original file first.
+## Let your agent draw
+
+x2cad comes with skills that teach AI agents to draw, look at the result and fix it. Add them to
+your project with Node.js 22.20 or later:
 
 ```sh
-uv run --extra preview x2cad render tests/fixtures/drawings/line-art.svg -o before.png
-uv run --extra preview x2cad render tests/fixtures/drawings/line-art.hgl -o after.png --page-size-mm 60 40
-uv run --extra preview x2cad compare tests/fixtures/drawings/line-art.svg tests/fixtures/drawings/line-art.hgl --output-dir comparison
-uv run --extra preview x2cad compare tests/fixtures/drawings/line-art.hgl tests/fixtures/drawings/roundtrip.svg --page-size-mm 60 40 --output-dir reverse-comparison
+npx skills add anteloc/x2cad --skill 'x2cad-*'
 ```
 
-Previews default to 300 DPI. Use `--dpi` to change resolution and `--grid-mm 10`
-to draw a labeled millimeter grid under the drawing. The HPGL and DXF previews
-use separate ezdxf interpreters and draw with PyMuPDF. CairoSVG renders the SVG.
-All three use a white background.
+| Skill | What it is for | [Extra](#extras) |
+| --- | --- | --- |
+| [x2cad-dsl](skills/x2cad-dsl/SKILL.md) | Drawing anything in 2D, checking the result and fixing it. The other skills build on this one. | |
+| [x2cad-drafting](skills/x2cad-drafting/SKILL.md) | Technical drawings with sheets, dimensions, sections and parts lists, also from [build123d](https://build123d.readthedocs.io) 3D models | `cad`, only for 3D models |
+| [x2cad-bricks](skills/x2cad-bricks/SKILL.md) | LEGO schematics from real [LDraw](https://www.ldraw.org) parts: floor plans, facades, building steps and parts lists | `bricks` |
+| [x2cad-photo](skills/x2cad-photo/SKILL.md) | Turning photos into schematics, or tracing something in a photo | `photo` |
+| [x2cad-survey](skills/x2cad-survey/SKILL.md) | Measuring a real thing from several photos, to draw it from every side | `photo` |
 
-`compare` writes six files to the output directory.
+The skills also tell the agent which extras to install, and they read well as guides for people too.
+Then just ask. Here are three things to try.
 
-| File | Purpose |
-| --- | --- |
-| `before.png`, `after.png` | Rendered input and output on the same physical frame |
-| `side-by-side.png` | Labeled comparison |
-| `overlay.png` | Before-only ink is magenta, after-only ink is cyan, overlap is blue |
-| `difference.png` | Absolute pixel differences. Black means identical pixels. |
-| `report.json` | Physical frame, source bounds, pixel size, versions, and difference fraction |
+### Make a technical drawing
 
-The source determines the comparison frame unless `--page-size-mm` is supplied.
-For HPGL sources with a self-contained scale and no page size, the visible
-drawing bounds define the expected fit-to-drawing translation. An explicit
-page is anchored at the lower left. Its dimensions also determine the default
-scaling points and rotation offsets for HPGL.
+Machine parts, assemblies, floor plans, architectural designs: describe what you need, and what the
+drawing must show.
 
-Use pixel differences to locate changes. Stroke appearance and antialiasing can
-differ between renderers even when coordinates match. Tests check coordinates
-separately. For pages above 64 million pixels, lower the DPI.
+> Draw a Ø40 shaft on two ball bearings, with a spring and a key. Add a section through the key,
+> a detail of the threaded end, and a parts list.
 
-## Python API
+<img src="artifacts/drafting.png" width="640" alt="The shaft assembly with a section, a detail, a parts list and a title block">
 
-```python
-from pathlib import Path
-from x2cad import compare_files, hpgl_to_svg, render_hpgl, svg_to_hpgl
+A floor plan works the same way:
 
-source = Path("tests/fixtures/drawings/line-art.svg")
-hpgl = svg_to_hpgl(source.read_text(encoding="utf-8"))
-Path("drawing.hgl").write_bytes(hpgl)
-reconstructed = hpgl_to_svg(hpgl, page_size_mm=(60, 40))
+> Draw the floor plan of a two-bedroom flat at 1:50, with the walls, doors and windows, the size of
+> every room, and a title block.
 
-# With the preview extra installed
-png = render_hpgl(hpgl, dpi=300, page_size_mm=(60, 40))
-report = compare_files(source, "drawing.hgl", output_dir="comparison")
-```
+### Turn photos into schematics
 
-`render_svg(svg_text, *, dpi=300, page_size_mm=None)` also returns PNG bytes.
-Importing the package and converting between SVG and HPGL work without extras.
-The [DXF API](docs/dxf.md#python) loads its dependencies on demand.
+> Here are five photos of a Porsche 911 Dakar, and its data sheet. Draw its side, front, rear and
+> top views, with dimensions.
 
-Invalid inputs raise `ConversionError`. Unsupported features raise its subclass
-`UnsupportedFeatureError`. Renderer/dependency failures raise `PreviewError`,
-also a `ConversionError`. Filesystem failures raise `OSError`.
-The CLI exits with 1 for conversion or I/O errors and 2 for argument errors.
-Each file is replaced atomically. Failed conversions preserve an existing
-destination. A write failure during comparison can leave a subset of the six files.
+One of the photos:
 
-## Development and validation
+<img src="artifacts/readme/porsche-photo.jpg" width="480" alt="The right side of a Porsche 911 Dakar">
 
-```sh
-git clone https://github.com/anteloc/x2cad.git
-cd x2cad
-uv sync --extra dxf --extra cad --extra bricks
-uv run --no-sync pytest -m 'not preview'
-uv run ruff check src tests tools
-uv run ruff format --check src tests tools
-uv build
+And the drawing. Sizes in parentheses were measured in the photos, and the rest are Porsche's:
 
-uv sync --extra preview
-mkdir -p artifacts
-uv run --extra preview pytest -m preview --basetemp=artifacts/pytest
-```
+<img src="artifacts/readme/porsche-schematics.png" width="640" alt="The Porsche in side, front, rear and top views, with dimensions">
 
-The preview suite requires Cairo and generates diagnostic images. The
-independent reference tests use GNU `hp2xx` and librsvg's `rsvg-convert`.
-Place both on `PATH` or set `HP2XX` for a custom hp2xx location. On Debian
-or Ubuntu, install them with the following command.
+<sub>[Photo](https://commons.wikimedia.org/wiki/File:Porsche_911_Dakar_(992)_(side_view)_at_14th_Ibaraki_Vintage_Car_Show.jpg)
+by Aos.1905, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), made smaller. The drawing is
+traced from it and four more by the same author. It is not an official Porsche drawing.</sub>
 
-```sh
-sudo apt-get install hp2xx librsvg2-bin
-```
+### Design a LEGO build
 
-The bricks tests bring their own small parts library. Those that compare real parts with
-ldraw2svg skip if the LDraw library is not installed, as in CI.
+> Design a modern art museum in LEGO, with curved white sails, a glass atrium and a gallery raised
+> on columns. Show it from every side, with its size in studs.
 
-Each reference test skips locally if its executable is absent. CI installs
-and requires both. The macOS verification used GNU hp2xx 3.4.4 and librsvg 2.62.0.
+<img src="artifacts/readme/museum.png" width="49%" alt="The LEGO museum from the front left"> <img src="artifacts/readme/museum-views.png" width="49%" alt="The LEGO museum from the front, left, right, back and top">
 
-The preview CI job saves the images and reports as `drawing-comparisons`.
-The separate core job checks installation without preview dependencies.
-Tests use independently calculated coordinates, property-based cases, external
-exports, direct renderer calibration, deliberate visual defects, CLI subprocesses
-and a clean wheel installation.
+## Learn more
+
+- **Convert:** [SVG and HP-GL/2](docs/converting.md), [DXF](docs/dxf.md) and [PNG](docs/images.md)
+- **Check a conversion:** [render and compare drawings](docs/previews.md)
+- **Know the details:** [text](docs/text.md), [curves](docs/curves.md),
+  [CSS and repeated shapes in SVG](docs/svg-reuse.md), and [scaling and clipping](docs/scaling.md)
+- **Know the limits:** [what is supported, and how exact it is](docs/feasibility.md), and
+  [files from other programs](docs/interoperability.md)
+- **See complete drawings:** a LEGO [townhouse](examples/brick-townhouse/brick-townhouse.py) and
+  [piston engine](examples/piston-engine/piston-engine.py), each with its script
+- **Work on x2cad:** [contributing guide](CONTRIBUTING.md)
+
+## License
+
+The code is under the [GNU AGPL v3](LICENSE), and the documentation under
+[CC BY-SA 4.0](CC-BY-SA-4.0). x2cad includes [ldraw2svg](https://github.com/anteloc/ldraw2svg)
+under its [MIT license](src/x2cad/_vendor/ldraw2svg.LICENSE). The LEGO drawings show parts from the
+LDraw Parts Library, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+LEGO® is a trademark of the LEGO Group, which does not sponsor, authorize or endorse this project.

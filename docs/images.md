@@ -3,7 +3,7 @@
 `to-img` converts an SVG, DXF or HPGL drawing to a PNG image on a white background.
 By default the longer side has 3000 pixels, whether the drawing is a 6 mm icon or
 the plan of a 12 m wall. It needs the `preview` extra, and SVG input also needs
-[Cairo](../README.md#render-and-compare). Run these commands from a checkout.
+[Cairo](previews.md#install-cairo). Run these commands from a checkout.
 
 ```sh
 uv run --extra preview x2cad to-img tests/fixtures/drawings/compass.svg -o compass.png
@@ -44,7 +44,7 @@ and 1:100. SVG and HPGL line widths belong to the drawing and shrink or grow wit
 
 `render` shows a drawing at true size and a fixed DPI, with its exact line widths and an optional
 millimeter grid. Use it to check a conversion. It refuses drawings that are too large.
-Both use the same [renderers](../README.md#render-and-compare).
+Both use the same [renderers](previews.md).
 
 ## Python
 

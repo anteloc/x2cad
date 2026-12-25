@@ -57,7 +57,7 @@ DXF, DWG and AutoLISP. Flatten or explode unsupported content in CAD first.
 
 [annotate_dxf.py](../tools/annotate_dxf.py) converts DXF files that `to-hpgl` rejects into
 HP-GL/2 with `CO` sections that name each part, so the
-[sections commands](../README.md#work-on-sections) can work on them.
+[sections commands](../skills/x2cad-dsl/SKILL.md#fix-one-part-at-a-time) can work on them.
 
 ```sh
 uv run --extra preview python -I tools/annotate_dxf.py drawings/ --write-settings out/settings.toml

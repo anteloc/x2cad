@@ -7,7 +7,7 @@ sides. A 90° rotation places the border 6 mm from each edge of the page.
 
 ![Raw plot and converted SVG on a 100 × 60 mm page](../artifacts/scaling/alpine-lake.png)
 
-Run these commands from the checkout after [installing previews](../README.md#render-and-compare).
+Run these commands from the checkout after [installing previews](previews.md).
 
 ```sh
 uv run x2cad to-svg tests/fixtures/drawings/alpine-lake.hgl -o lake.svg --page-size-mm 100 60

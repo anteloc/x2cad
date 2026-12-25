@@ -24,7 +24,7 @@ The [DXF skill](../.agents/skills/dxf/SKILL.md) guided the additional
 | --- | --- | --- |
 | DXF | ASCII model-space geometry, curves, simple blocks, pen layers, solid fills and previews | Binary files, paper-space layouts, annotations, patterned hatches, 3D geometry and direct SVG exchange |
 | SVG geometry | `line`, `polyline`, `polygon`, `rect`, rounded corners, `circle`, `ellipse`, `path` with `M/L/H/V/Z/A/C/S/Q/T` and relative forms | Exact curve primitives in the output |
-| Coordinates | Absolute lengths, physical dimensions, [sizing from a root `viewBox`](../README.md#convert), aspect-ratio meet/none, affine/group transforms | Percentage lengths, nested viewports, slice/clipping |
+| Coordinates | Absolute lengths, physical dimensions, [sizing from a root `viewBox`](converting.md#svg-input), aspect-ratio meet/none, affine/group transforms | Percentage lengths, nested viewports, slice/clipping |
 | Painting | Opaque solid strokes, compound fills and holes, presentation attributes, embedded and inline CSS, inheritance, visibility and `currentColor` | Gradients, partial transparency, dashes, markers, masks, filters, CSS at-rules |
 | Structure | Root SVG, groups, `defs`, local `use` of shapes, groups and other instances, descriptive metadata, legacy `baseProfile` | Symbol viewports, external references, raster images, scripts |
 | SVG text | Left-to-right `text` and simple `tspan` runs, anchors, sizes and styles outlined in Roboto | Original font families, editable text, complex layout, text on a path |
@@ -102,7 +102,7 @@ adds six original files produced by Cairo, Chiplotle3 and vpype.
 
 ## Reproduce the evidence
 
-Follow the [preview and reference setup instructions](../README.md#development-and-validation)
+Follow the [setup instructions](../CONTRIBUTING.md)
 before running the following commands from the repository root.
 
 ```sh
