@@ -228,6 +228,7 @@ def test_turned_parts_go_around(car):
     assert np.ptp(np.linalg.norm(around, axis=1)) < 0.1
 
 
+@pytest.mark.preview
 def test_draw_writes_a_check_picture_per_photo(photos, tmp_path, capsys):
     near, far = marks()
     script = tmp_path / "car.py"
