@@ -57,6 +57,16 @@ def _grid_option(parser: argparse.ArgumentParser, default: float | None) -> None
     )
 
 
+def _crop_option(parser: argparse.ArgumentParser, name: str, help: str) -> None:
+    parser.add_argument(
+        name,
+        type=float,
+        nargs=4,
+        metavar=("LEFT", "TOP", "RIGHT", "BOTTOM"),
+        help=f"{help}, in pixels",
+    )
+
+
 def _scale(text: str) -> float:
     """Read a drawing scale such as 1:50, or its value, 0.02."""
     size, _, real = text.partition(":")
@@ -137,6 +147,12 @@ def _draw(plot: Plot, args: argparse.Namespace) -> None:
         grid, render_hpgl(data, dpi=args.dpi, page_size_mm=plot.page, grid_mm=args.grid_mm)
     )
     print(f"preview {preview}\ngrid {grid} ({args.grid_mm:g} mm)")
+    if plot._overlay:
+        over = output.with_name(f"{output.stem}-photo.png")
+        atomic_write(over, plot._overlay(data, args.photo_crop))
+        print(f"photo {over}")
+    elif args.photo_crop:
+        raise ConversionError("--photo-crop requires a drawing that traces a photo")
 
 
 def _changes(changes, new: Program) -> str:
@@ -287,6 +303,16 @@ def _parts(args: argparse.Namespace) -> None:
         print(f"and {len(found) - args.limit} more: add words, or raise --limit")
 
 
+def _photo_grid(args: argparse.Namespace) -> None:
+    try:
+        from . import photo
+    except ImportError as exc:
+        raise ConversionError(str(exc)) from exc
+    if args.photo.resolve() == args.output.resolve():
+        raise ConversionError("Input and output paths must be different")
+    atomic_write(args.output, photo.grid(args.photo, args.crop))
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Convert SVG and DXF drawings to and from raw HP-GL/2."
@@ -350,6 +376,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     draw.add_argument("--dpi", type=int, default=150)
     _grid_option(draw, 10)
+    _crop_option(draw, "--photo-crop", "Zoom in on this box of the traced photo in NAME-photo.png")
     _sections_parser(subcommands)
     parts = subcommands.add_parser(
         "parts",
@@ -358,6 +385,14 @@ def main(argv: list[str] | None = None) -> None:
     )
     parts.add_argument("query", nargs="+", help="Such as: technic beam 5")
     parts.add_argument("--limit", type=int, default=20)
+    photo_grid = subcommands.add_parser(
+        "photo-grid",
+        help="Show a photo under a grid of its pixels, to point at the parts to trace "
+        "(requires photo extra)",
+    )
+    photo_grid.add_argument("photo", type=Path)
+    photo_grid.add_argument("-o", "--output", type=Path, required=True, help="PNG image")
+    _crop_option(photo_grid, "--crop", "Enlarge this box of the photo")
     args = parser.parse_args(argv)
     # Run the script outside the error handler: its traceback locates the mistake.
     plot = _script_plot(args.script) if args.command == "draw" else None
@@ -370,6 +405,9 @@ def main(argv: list[str] | None = None) -> None:
             return
         if args.command == "parts":
             _parts(args)
+            return
+        if args.command == "photo-grid":
+            _photo_grid(args)
             return
         if args.command == "compare":
             compare_files(

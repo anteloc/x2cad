@@ -115,6 +115,7 @@ class Plot:
         self._labels: list[Label] = []
         self._annotations: list[Annotation] = []
         self._warnings: list[str] = []  # From drawing modules, for the summary.
+        self._overlay = None  # Lays the drawing over the photo that it traces, for `draw`.
 
     def comment(self, text: str, *, id: str | None = None) -> None:
         """Start a section: a CO comment on its own line names the commands that follow.

@@ -94,7 +94,8 @@ import sys
 class Block:
     def find_spec(self, fullname, path=None, target=None):
         if fullname.split('.')[0] in {
-            'PIL', 'cairosvg', 'ezdxf', 'pymupdf', 'build123d', 'OCP', 'numpy', 'contourpy'
+            'PIL', 'cairosvg', 'ezdxf', 'pymupdf', 'build123d', 'OCP', 'numpy', 'shapely',
+            'contourpy', 'torch', 'transformers'
         }:
             raise ImportError('Optional dependency intentionally unavailable')
 sys.meta_path.insert(0, Block())
@@ -111,6 +112,12 @@ except ImportError as exc:
     assert 'cad extra' in str(exc)
 else:
     raise AssertionError('x2cad.cad imported without build123d')
+try:
+    import x2cad.photo
+except ImportError as exc:
+    assert 'photo extra' in str(exc)
+else:
+    raise AssertionError('x2cad.photo imported without its extra')
 svg = open(sys.argv[1]).read()
 assert svg_to_hpgl(svg).startswith(b'IN;')
 try:
