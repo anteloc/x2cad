@@ -14,8 +14,10 @@ Always honour these when coding, documenting and, in general, on everything you 
     - So **lean** there is **just what's needed**, no more no less.
 - **Annotated for agents to follow:** code should be its own documentation as much as possible, add comments for agents only when required.
 - **README.md** landing doc at the repo root:
-   - Should **always** be tailored for **human coders**, not for **agents**
+   - Should **always** be tailored for **human coders**, not for **agents**.
    - Should **never** be edited by agents **unless** stated otherwise.
+   - Should be **up to the point**.
+   - Should be **didactical**, as if **explained** by a **very experienced coder**.
 - **Favor installing** well-known, battle-tested **python packages** vs implementing ad-hoc solutions for common scenarios.
 - **Ignore contents of:** folders `gallery/` and `out/`
 
@@ -25,6 +27,11 @@ Always honour these when coding, documenting and, in general, on everything you 
 - **`examples/`**: drawings chosen as examples for agents to follow, one folder each, such as `examples/bank-vault/`. Add one only when asked. To copy or move a result there, copy or move its whole `out/<name>/` folder to `examples/<name>/`.
 - **Never follow as examples:** the contents of `out/` and `gallery/`.
 - **`tests/fixtures/`**: test data, not examples to follow. Change it only for the tests.
+
+## How to make drawings
+
+- **Schematics from photos:** follow [Schematics from photos](skills/x2cad-photo/SKILL.md#schematics-from-photos): describe the thing very thoroughly first, outline each photo, then combine it all into the final drawing. Use every document given, such as data sheets, and look up published sizes if none has them.
+- **LEGO schematics:** a nice schematic soon beats a perfect build. Fix only geometry and stability issues that are obvious and easy, and write no LDraw files unless asked.
 
 ## Skills
 
