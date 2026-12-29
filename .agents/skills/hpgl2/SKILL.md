@@ -1,167 +1,80 @@
 ---
 name: hpgl2
-description: 'Reference for HP-GL/2, the vector graphics language of HP PCL 5 printers (it emulates a pen plotter: pen selection, pen up/down, plotter units), from Part II of the PCL 5 Printer Language Technical Reference Manual. Gives exact command syntax, parameter formats, ranges and defaults for the two-letter mnemonics (IN SP PU PD PA PR PE CI AA AR AT BZ BR PM FP EP EA ER RA RR EW WG LT LA PW WU FT SC IP IR IW RO LB SD SI DI), the command-group map, syntax rules (terminators, optional parameters, LOST mode) and the <Esc>%0B / <Esc>%0A mode switch. Use when generating, parsing, debugging or converting to HP-GL or HP-GL/2 (for example SVG to HP-GL plotter output), or when you need to check what a command accepts. Start here, then open the subskill for the command group.'
+description: 'Documents HP-GL/2, the vector graphics language of HP PCL 5 printers that emulates a pen plotter, from Part II of the PCL 5 Printer Language Technical Reference Manual. Gives exact syntax, parameter formats, ranges and defaults for the two-letter commands: IN DF CO PG RP SC IP IR IW RO, PA PR PU PD PE, AA AR AT RT CI BZ BR, EA ER RA RR EW WG PM EP FP, LA LT UL PW WU SP SM FT AC RF SV TR, LB LO DT CP ES DI DR DV SI SR SL TD, SD AD FI FN SS SA SB CF. Covers plotter units (1016 per inch), user units and scaling, pen status, the polygon buffer, Polyline Encoded (PE) base-64/32 encoding, fills, line types, labels and fonts, and the PCL picture frame with <Esc>%0B and <Esc>%0A. Use when writing, parsing, validating or debugging HP-GL/2 or .hgl/.plt plotter files, converting vector drawings such as SVG to or from HP-GL/2, or checking what a command or parameter does.'
 ---
 
 # HP-GL/2 Vector Graphics (PCL 5 Printers)
 
-HP-GL/2 is the vector graphics language of PCL 5 printers: a stream of two-letter commands that move an imaginary pen to draw lines, arcs, curves, polygons, fills and text labels. This skill is built from Part II of the *PCL 5 Printer Language Technical Reference Manual* (HP part no. 5961-0509). It gives exact command syntax, parameters, ranges and defaults so you can generate, parse or debug HP-GL/2 output (for example when converting vector drawings such as SVG to HP-GL/2). Open the subskill for the group of commands you need; the verbatim manual pages are in each skill's `references/` folder.
+HP-GL/2 is a stream of two-letter commands that move an imaginary pen. This skill holds Part II of the HP *PCL 5 Printer Language Technical Reference Manual* (part no. 5961-0509). Open the topic for your command group. Its guide names the exact page for each command's syntax table.
 
-## Two command classes
+## Syntax
 
-| Class | Used when | Purpose |
-|---|---|---|
-| **PCL** commands (`<Esc>...`) | printer is in PCL mode | define the picture frame on the page, enter HP-GL/2 mode |
-| **HP-GL/2** commands (`IN;SP1;...`) | printer is in HP-GL/2 mode | define the image, and return to PCL mode |
+- A command is a **mnemonic** (upper or lower case), **parameters**, **separators** and a **terminator**: `PA10,10;` or the compact `SP1PA10,10PD2500,10;`.
+- Separate parameters with commas. A space also works, and `+` or `-` works before numbers.
+- End a command with `;`, the next mnemonic, a space or a tab. Exceptions: `PE` **must** end with `;`. `LB` ends with ETX (decimal 3) or the `DT` character. `CO` text goes in double quotes.
+- **The last command before leaving HP-GL/2 mode must end with `;`.**
+- If you omit an optional parameter, omit every later one too (`DT` is the exception). `LT6,1` makes `1` the *second* parameter.
+- Number formats: integer ±(2^30 − 1), clamped integer −32,768 to 32,767, real and clamped real (at least 6 significant digits). Out-of-range clamped values are clamped, not rejected.
+- **No exponents** (`6.03E8` fails). Send fixed-point numbers.
+- "Current units" means user-units when `SC` scaling is on and plotter units when it is off.
+- Scaled values that overflow the device's internal range trigger **LOST mode**. The pen goes up and relative drawing is ignored until an in-range absolute move (`PA`, `IN`, or absolute `PU`/`PD`). The command lists are in [the syntax page](references/docs/ch17-an-introduction-to-hp-gl-2-vector-graphics-02-hp-gl-2-commands-and-syntax.md).
 
-Printing vector graphics always means leaving PCL mode and entering HP-GL/2 mode. The mode switches and picture frame are in [pcl-integration](pcl-integration/SKILL.md).
+## Coordinates, units and the pen
+
+- The origin is at the **lower left** of the PCL Picture Frame, and **+Y is up**. In PCL it is the upper left with +Y down. `IP`/`IR` move the origin and `SC` defines user-units.
+- **1 plotter unit = 0.025 mm**: 40 plu = 1 mm, 1016 plu = 1 inch. Plotter units are the default.
+- Ink shows only inside the **effective window**: the intersection of the hard-clip limits, the `IW` soft-clip window, the PCL logical page and the picture frame. Outside it, lines are clipped, not rejected.
+- After `<Esc>E`, **no pen is selected and the pen is up**, so nothing prints until `SP`. Start every drawing with `SP` and a `PU` move to the start point.
+- The pen stays down until `PU` or `IN`. `IN` moves it to the frame's lower-left corner. `DF` does not move it.
+- `CI EA EP ER EW FP RA RR WG LB SM` put the pen down automatically, then restore its up/down state. Each pen down marks a dot, so send `PU` before them.
+- Absolute (`PA`) is the default. `PR` makes coordinates relative increments, which are shorter to transmit. Commands with "Relative" in their name take increments, as `PE` does by default.
+- Lines are centered on the path, with half the pen width on each side.
+
+## A complete job
 
 ```text
-<Esc>E          reset the printer
-<Esc>%0B        enter HP-GL/2 mode (pen at its previous HP-GL/2 position)
-IN;SP1;PA10,10;PD2500,10,10,1500,10,10;
-<Esc>%0A        enter PCL mode
-<Esc>E          reset: end the job and eject the page
+<Esc>E               reset (UEL <Esc>%-12345X before a start reset, after an end reset)
+<Esc>*c3060x3960Y    picture frame 4.25 x 5.5 in (decipoints, 720 per inch)
+<Esc>*c0T            anchor the frame at the PCL cursor
+<Esc>%1B             enter HP-GL/2 with the pen at the PCL cursor (%0B: at the previous HP-GL/2 pen)
+IN;SP1;PU50,50;PD2500,50,2500,1500;
+<Esc>%1A             back to PCL with the cursor at the pen (%0A: at the previous PCL cursor)
+<Esc>E               end the job, eject the page
 ```
 
-The same job from BASIC (`<Esc>` is `CHR$(27)`):
+`<Esc>` is byte 27. Send `<Esc>*c#K`/`#L` (plot size) only when importing a plot drawn in absolute units. See [the sequence](references/docs/ch18-the-picture-frame-03-typical-hp-gl-2-plot-command-sequence.md) and the pcl-integration topic.
 
-```basic
-10 LPRINT CHR$(27);"E";             :REM Reset the printer
-20 LPRINT CHR$(27);"%0B";           :REM Enter HP-GL/2 Mode
-30 LPRINT "IN";                     :REM Initialize HP-GL/2 Mode
-40 LPRINT "SP1PA10,10";             :REM Select Pen & move to 10,10
-50 LPRINT "PD2500,10,10,1500,10,10;";  :REM Pen down & draw
-60 LPRINT CHR$(27);"%0A";           :REM Enter PCL Mode
-70 LPRINT CHR$(27);"E";             :REM Reset to end job/eject page
-```
+## About this text
 
-In C, write the escape as `\033` and double the percent sign for `fprintf` (`fprintf(prn, "\033%%0B")`); the manual's own C example opens `PRN`, sends the reset, enters HP-GL/2, sends `IN`, `SP1PA10,10`, the `PD` line, then `%%0A` and the final reset. Examples in the manual are "generic": they show the commands, not a particular language's quoting.
+It was converted from the PDF; see [its notes](references/docs/index.md). The Esc glyph is `<Esc>` and powers of two read `2^30`. Figures are missing except for quoted transcriptions. Quoted "Erratum" notes fix symbols the PDF itself lost.
 
-## Command syntax
+## Topics
 
-An HP-GL/2 command has four parts: **mnemonic**, **parameters**, **separators**, **terminator**.
-
-- **Mnemonic**: two letters, upper or lower case (`IN`, `SP`, `CI`).
-- **Parameters**: some commands have none; others have required or optional ones.
-- **Separators**: a comma or space; for numeric parameters also a `+` or `-` sign. Commas are recommended (some computers drop spaces).
-- **Terminator**: a semicolon, or the first letter of the next mnemonic, a white space, or a tab. Exceptions: `LB` ends with a user-defined character (default ETX, decimal 3); `PE` cannot use the first letter of the next mnemonic and **must** end with `;`; the `CO` comment string must be delimited by double quotes. The **last command before leaving HP-GL/2 mode must end with a semicolon.**
-
-The recommended compact style uses the next mnemonic as terminator, no space between mnemonic and parameters, and commas between parameters; the manual's examples use semicolons for clarity.
-
-### Notation used in command descriptions
-
-| Notation | Meaning |
-|---|---|
-| `AA` | mnemonic, shown upper case and separated from parameters |
-| *param* | parameter (italic in the manual) |
-| `[ ]` | optional parameter(s) |
-| `[p1,p2...[,p1,p2]]` | optional parameters that must be given as a pair |
-| `params...params` | repeat the group as often as the command allows |
-| `text...text` | range of ASCII characters (as in `LB`) |
-| `(....)` | a range of the previous parameter, but every X needs a Y |
-| `(;)` | terminator; semicolon is optional for most commands |
-| `(3,4)` in prose | parentheses are **not** part of the syntax |
-
-### Omitting optional parameters
-
-If you omit an optional parameter you must omit **all later parameters** of that command (`DT` is the exception). Omitted parameters keep their last value, or the default if none was given since the last `DF` or `IN`. Example: `LT6,25,1` sets type, pattern length and mode; `LT6` changes only the type; `LT6,1` makes `1` the **second** parameter (pattern length).
-
-### Parameter formats
-
-| Format | Range | Behavior |
-|---|---|---|
-| Integer | -1,073,741,823 (-2^30 + 1) to 1,073,741,823 (2^30 - 1) | fractions rounded to nearest integer; out-of-range gives unexpected results |
-| Clamped integer | -32,768 to 32,767 | rounded; values outside are **clamped** to the limits (no error) |
-| Real | integer part within the integer range | at least 6 significant digits; decimal point may be omitted |
-| Clamped real | integer part -32,768 to 32,767 | at least 6 significant digits; clamped |
-| Label | any characters | text for `LB` |
-
-- Many commands narrow the range; the command's parameter table says so.
-- "**Current units**" in a parameter table means user-units when scaling is on (`SC`) and plotter units when it is off.
-- Exponential notation (`6.03E8`) is **not** accepted: send fixed-point numbers.
-- Coordinates beyond the effective window are clipped, not rejected.
-
-### LOST mode
-
-If scaled parameters become larger than the device can represent internally (e.g. at 7200 units/inch), the device enters **LOST mode**: the pen is raised and all relative drawing commands are ignored until an absolute move to an in-range point.
-
-- Ignored in LOST mode: `AA AR AT CI CP EA ER EW LB PE PM PR RA RR RT WG`.
-- Still allowed: `AC AD CF CO DF DI DR DT DV ES FT IN IP IR IW LA LO LT PA PD PG PU PW RF RO RP SA SB SC SD SI SL SM SP SR SS TD UL WU` and the `PM1`/`PM2` forms of `PM`.
-- `IN`, `PG`, `RP` and `PA` with in-range parameters clear it; `PD` and `PU` in absolute mode with in-range parameters also clear it. When `PD` clears it, a line is drawn from the last valid position to the first point; when `PA` clears it the pen stays up until a `PD`.
-
-## Commands by group
-
-Mnemonics are two letters; footnotes from the manual: `PG` and `RP` are ignored by HP LaserJet printers; `FI`, `FN` belong to the Dual Context Extensions; `SV`, `TR` belong to the Palette Extensions.
-
-| Group | Commands | Skill |
-|---|---|---|
-| Configuration and Status | `CO` Comment, `DF` Default Values, `IN` Initialize, `IP` Input P1 and P2, `IR` Input Relative P1 and P2, `IW` Input Window, `PG` Advance Page, `RO` Rotate Coordinate System, `RP` Replot, `SC` Scale | [configuration-and-status](configuration-and-status/SKILL.md) |
-| Vector | `AA` Arc Absolute, `AR` Arc Relative, `AT` Absolute Arc Three Point, `BR` Bezier Relative, `BZ` Bezier Absolute, `CI` Circle, `PA` Plot Absolute, `PD` Pen Down, `PE` Polyline Encoded, `PR` Plot Relative, `PU` Pen Up, `RT` Relative Arc Three Point | [vector-group](vector-group/SKILL.md) |
-| Polygon | `EA` Edge Rectangle Absolute, `EP` Edge Polygon, `ER` Edge Rectangle Relative, `EW` Edge Wedge, `FP` Fill Polygon, `PM` Polygon Mode, `RA` Fill Rectangle Absolute, `RR` Fill Rectangle Relative, `WG` Fill Wedge | [polygon-group](polygon-group/SKILL.md) |
-| Line and Fill Attributes | `AC` Anchor Corner, `FT` Fill Type, `LA` Line Attributes, `LT` Line Type, `PW` Pen Width, `RF` Raster Fill Definition, `SM` Symbol Mode, `SP` Select Pen, `SV` Screened Vectors, `TR` Transparency Mode, `UL` User-defined Line Type, `WU` Pen Width Unit Selection | [line-and-fill-attributes](line-and-fill-attributes/SKILL.md) |
-| Character | `AD` Alternate Font Definition, `CF` Character Fill Mode, `CP` Character Plot, `DI` Absolute Direction, `DR` Relative Direction, `DT` Define Label Terminator, `DV` Define Variable Text Path, `ES` Extra Space, `FI` Select Primary Font, `FN` Select Secondary Font, `LB` Label, `LO` Label Origin, `SA` Select Alternate Font, `SB` Scalable or Bitmap Fonts, `SD` Standard Font Definition, `SI` Absolute Character Size, `SL` Character Slant, `SR` Relative Character Size, `SS` Select Standard Font, `TD` Transparent Data | [character-group](character-group/SKILL.md) |
-
-## Which skill for which task
-
-| Task | Open |
-|---|---|
-| Coordinates, plotter units vs user-units, pen up/down, absolute vs relative, effective window | [coordinate-system](coordinate-system/SKILL.md) |
-| Place a plot on the page, enter/leave HP-GL/2, picture frame, scale a plot to fit, defaults after PCL changes | [pcl-integration](pcl-integration/SKILL.md) |
-| `IN`, `DF`, `IP`, `IR`, `IW`, `RO`, `SC`, `PG`, `RP`, `CO` | [configuration-and-status](configuration-and-status/SKILL.md) |
-| Lines, polylines, `PE` encoding, circles, arcs, Béziers | [vector-group](vector-group/SKILL.md) |
-| Rectangles, wedges, polygons, filled shapes | [polygon-group](polygon-group/SKILL.md) |
-| Pens, widths, line types, fills, hatching, transparency, symbols | [line-and-fill-attributes](line-and-fill-attributes/SKILL.md) |
-| Text labels, fonts, size, direction | [character-group](character-group/SKILL.md) |
-| Parsing, job control, performance, troubleshooting | [programming-hints](programming-hints/SKILL.md) |
-| Meaning of a term | [glossary](glossary/SKILL.md) |
-
-## Practical rules from the manual
-
-- After a reset no pen is selected and the pen is up, so nothing prints until you send `SP` (the manual's examples always start `IN;SP1;`). On entering HP-GL/2 mode, select a pen and pen-up move to the starting position.
-- Mnemonics may be upper or lower case.
-- Numbers (3,4) in the manual are never written with parentheses in real data.
-- Keep the semicolon after the last command before `<Esc>%0A`.
-
-> Text conversion notes: the manual's stacked "E over C" Esc symbol is written `<Esc>`, slashed zeros are `0`, powers of two in ranges are `2^30` etc., and figures are not included (only their captions).
-
-## Coding Golden Rules (MANDATORY)
-
-Always honour these when writing code:
-
-- **KISS:** do **NOT** write **overcomplicated** code!
-- **Principle of Least Surprise:** do **NOT** surprise other code readers!
-- Make code **intuitive:**
-    - So **familiar** it's easy to **learn**.
-    - So **simple** it's easy to **understand**.
-    - So **idiomatic** it's easy to **read and write**.
-    - So **self-explanatory** that **code documentation** is mostly **code itself**.
-    - So **lean** there is **just what's needed**, no more no less.
-- **Add code comments** for other agents to follow:
-    - **ONLY** when strictly required, i.e. when code itself would't be enough.
-    - **Helpful** for **understanding the codebase.**
-    - **Useful** to resume work by other agents.
-    - **Same intuitiveness principles** as for code.
-
-## Subskills
-
-Read the one that matches your task:
-
-- [coordinate-system](coordinate-system/SKILL.md): HP-GL/2 coordinate system, units and pen model: default origin and +Y direction versus PCL, plotter units (40 per mm, 1016 per inch) versus user-units, the effective window (hard clip, soft clip, logical page, picture frame), pen up/down status and current pen location, commands with an automatic pen down (CI EA ER EW FP RA RR WG LB SM), scaling overview, and absolute versus relative plotting (PA PR). Use before computing coordinates, converting units or choosing absolute or relative output, or when lines are missing or clipped.
-- [pcl-integration](pcl-integration/SKILL.md): How HP-GL/2 is embedded in a PCL 5 job: entering and leaving HP-GL/2 mode (<Esc>%0B, <Esc>%1B, <Esc>%0A, <Esc>%1A), the PCL Picture Frame (<Esc>*c#X, <Esc>*c#Y, <Esc>*c0T anchor point), plot size commands <Esc>*c#K and <Esc>*c#L that scale an imported plot to the frame, page size-independent plots, orientation interactions with RO, and what PCL resets or page changes reset in HP-GL/2 (IN, P1/P2, window, polygon buffer, pen position). Use to place and scale a plot on the page, build the PCL wrapper around HP-GL/2 data, or debug why HP-GL/2 state changed.
-- [configuration-and-status](configuration-and-status/SKILL.md): Overview of the HP-GL/2 Configuration and Status group: CO comment, DF default values, IN initialize, IP and IR scaling points, IW input window, PG and RP (ignored), RO rotate, SC scale. Use to find which of these commands to read; it routes to the initialization and the scaling/windowing subskills.
-- [vector-group](vector-group/SKILL.md): Overview of the HP-GL/2 Vector group: pen movement and lines (PA PR PD PU PE) and curves (CI AA AR AT RT BZ BR). Use to pick the right drawing command; it routes to the lines-and-pen-movement and circles-arcs-and-curves subskills.
-- [polygon-group](polygon-group/SKILL.md): Overview of the HP-GL/2 Polygon group and the polygon buffer: EA ER RA RR rectangles, EW WG wedges, PM polygon mode, EP edge polygon, FP fill polygon. Use to choose between rectangle, wedge and polygon-mode commands; it routes to the subskills.
-- [line-and-fill-attributes](line-and-fill-attributes/SKILL.md): Overview of the HP-GL/2 Line and Fill Attributes group: SP PW WU LA LT UL SM (pens, widths, line types, line ends and joins, symbols) and FT AC RF SV TR (fills, anchor corner, raster fills, screening, transparency). Use to choose the attribute command; it routes to the pens-lines-and-symbols and fill-and-transparency subskills.
-- [character-group](character-group/SKILL.md): Overview of the HP-GL/2 Character group for text labels: LB DT LO CP ES TD (printing and placement), DI DR DV SI SR SL (direction, size, slant) and SD AD SS SA FI FN SB CF (fonts). Use to choose the text command; it routes to the labels, direction-and-size and fonts subskills.
-- [programming-hints](programming-hints/SKILL.md): Programming hints for PCL 5 and HP-GL/2 jobs: job structure with UEL and <Esc>E resets, page, cursor, font and raster behavior, efficient HP-GL/2 techniques (PE, polygon mode, Bezier, joins), performance limits, print overrun and page protection (ERROR 21), end-of-line wrap, display functions mode, and common printer errors 20, 21, 22, 40. Use to structure or debug a job stream and improve speed.
-- [glossary](glossary/SKILL.md): Glossary of HP-GL/2 and PCL terms: CAP and cursor, logical page and printable area, positive and negative angles of rotation, decipoint, point, dot and resolution, escape character and sequences, reset and UEL, PJL, print environment, macros, fonts (spacing, pitch, height, stroke weight, symbol set, scalable, bitmap, primary/secondary), HMI and VMI. Use to look up the meaning of a term.
+- [pcl-integration](references/pcl-integration.md) — Embed HP-GL/2 in a PCL job: picture frame size and anchor, plot size, entering and leaving HP-GL/2 mode, orientation, defaults and program examples. · [00-overview](references/docs/ch18-the-picture-frame-00-overview.md), [01-defining-the-image-area-pcl-picture-frame](references/docs/ch18-the-picture-frame-01-defining-the-image-area-pcl-picture-frame.md), [02-automatically-adjusting-image-size-to-fit-the-pcl-picture-fr](references/docs/ch18-the-picture-frame-02-automatically-adjusting-image-size-to-fit-the-pcl-picture-fr.md), [04-horizontal-picture-frame-size](references/docs/ch18-the-picture-frame-04-horizontal-picture-frame-size.md), [05-vertical-picture-frame-size-decipoints](references/docs/ch18-the-picture-frame-05-vertical-picture-frame-size-decipoints.md), [06-set-picture-frame-anchor-point](references/docs/ch18-the-picture-frame-06-set-picture-frame-anchor-point.md), [07-hp-gl-2-plot-horizontal-size](references/docs/ch18-the-picture-frame-07-hp-gl-2-plot-horizontal-size.md), [08-hp-gl-2-plot-vertical-size](references/docs/ch18-the-picture-frame-08-hp-gl-2-plot-vertical-size.md), [09-enter-hp-gl-2-mode](references/docs/ch18-the-picture-frame-09-enter-hp-gl-2-mode.md), [10-enter-pcl-mode](references/docs/ch18-the-picture-frame-10-enter-pcl-mode.md), [11-default-settings](references/docs/ch18-the-picture-frame-11-default-settings.md), [03-using-hp-gl-2-with-programming-languages](references/docs/ch17-an-introduction-to-hp-gl-2-vector-graphics-03-using-hp-gl-2-with-programming-languages.md), [05-hp-gl-2-pcl-orientation-interactions](references/docs/ch17-an-introduction-to-hp-gl-2-vector-graphics-05-hp-gl-2-pcl-orientation-interactions.md)
+- [initialization-and-defaults](references/initialization-and-defaults.md) — Start or reset a plot with IN and DF, know every default they restore, and use CO comments, PG page advance and RP replot. · [00-overview](references/docs/ch19-the-configuration-and-status-group-00-overview.md), [01-establishing-default-conditions](references/docs/ch19-the-configuration-and-status-group-01-establishing-default-conditions.md), [06-co-comment](references/docs/ch19-the-configuration-and-status-group-06-co-comment.md), [07-df-default-values](references/docs/ch19-the-configuration-and-status-group-07-df-default-values.md), [08-in-initialize](references/docs/ch19-the-configuration-and-status-group-08-in-initialize.md), [12-pg-advance-full-page](references/docs/ch19-the-configuration-and-status-group-12-pg-advance-full-page.md), [14-rp-replot](references/docs/ch19-the-configuration-and-status-group-14-rp-replot.md)
+- [scaling-and-windowing](references/scaling-and-windowing.md) — Define user units with SC, place P1 and P2 with IP and IR, clip with IW and rotate with RO; enlarge, reduce or mirror a picture. · [09-scaling](references/docs/ch17-an-introduction-to-hp-gl-2-vector-graphics-09-scaling.md), [02-the-scaling-points-p1-and-p2](references/docs/ch19-the-configuration-and-status-group-02-the-scaling-points-p1-and-p2.md), [03-using-the-scale-command](references/docs/ch19-the-configuration-and-status-group-03-using-the-scale-command.md), [04-using-scaling-effectively](references/docs/ch19-the-configuration-and-status-group-04-using-scaling-effectively.md), [05-windowing-setting-up-soft-clip-limits](references/docs/ch19-the-configuration-and-status-group-05-windowing-setting-up-soft-clip-limits.md), [09-ip-input-p1-and-p2](references/docs/ch19-the-configuration-and-status-group-09-ip-input-p1-and-p2.md), [10-ir-input-relative-p1-and-p2](references/docs/ch19-the-configuration-and-status-group-10-ir-input-relative-p1-and-p2.md), [11-iw-input-window](references/docs/ch19-the-configuration-and-status-group-11-iw-input-window.md), [13-ro-rotate-coordinate-system](references/docs/ch19-the-configuration-and-status-group-13-ro-rotate-coordinate-system.md), [15-sc-scale](references/docs/ch19-the-configuration-and-status-group-15-sc-scale.md)
+- [lines-and-pen-movement](references/lines-and-pen-movement.md) — Draw lines and move the pen with PA, PR, PU and PD, and pack coordinates into compact Polyline Encoded (PE) data. · [00-overview](references/docs/ch20-the-vector-group-00-overview.md), [01-drawing-lines](references/docs/ch20-the-vector-group-01-drawing-lines.md), [11-pa-plot-absolute](references/docs/ch20-the-vector-group-11-pa-plot-absolute.md), [12-pd-pen-down](references/docs/ch20-the-vector-group-12-pd-pen-down.md), [14-pr-plot-relative](references/docs/ch20-the-vector-group-14-pr-plot-relative.md), [15-pu-pen-up](references/docs/ch20-the-vector-group-15-pu-pen-up.md), [13-pe-polyline-encoded](references/docs/ch20-the-vector-group-13-pe-polyline-encoded.md)
+- [circles-arcs-and-curves](references/circles-arcs-and-curves.md) — Draw circles with CI, arcs with AA, AR, AT and RT, and Bezier curves with BZ and BR, including chord angles and arc direction. · [02-drawing-circles](references/docs/ch20-the-vector-group-02-drawing-circles.md), [03-drawing-arcs](references/docs/ch20-the-vector-group-03-drawing-arcs.md), [04-drawing-bezier-curves](references/docs/ch20-the-vector-group-04-drawing-bezier-curves.md), [05-aa-arc-absolute](references/docs/ch20-the-vector-group-05-aa-arc-absolute.md), [06-ar-arc-relative](references/docs/ch20-the-vector-group-06-ar-arc-relative.md), [07-at-absolute-arc-three-point](references/docs/ch20-the-vector-group-07-at-absolute-arc-three-point.md), [16-rt-relative-arc-three-point](references/docs/ch20-the-vector-group-16-rt-relative-arc-three-point.md), [10-ci-circle](references/docs/ch20-the-vector-group-10-ci-circle.md), [08-br-bezier-relative](references/docs/ch20-the-vector-group-08-br-bezier-relative.md), [09-bz-bezier-absolute](references/docs/ch20-the-vector-group-09-bz-bezier-absolute.md)
+- [rectangles-and-wedges](references/rectangles-and-wedges.md) — Outline or fill rectangles with EA, ER, RA and RR, and wedges (pie slices) with EW and WG. · [02-drawing-rectangles](references/docs/ch21-the-polygon-group-02-drawing-rectangles.md), [03-drawing-wedges](references/docs/ch21-the-polygon-group-03-drawing-wedges.md), [05-ea-edge-rectangle-absolute](references/docs/ch21-the-polygon-group-05-ea-edge-rectangle-absolute.md), [07-er-edge-rectangle-relative](references/docs/ch21-the-polygon-group-07-er-edge-rectangle-relative.md), [11-ra-fill-rectangle-absolute](references/docs/ch21-the-polygon-group-11-ra-fill-rectangle-absolute.md), [12-rr-fill-rectangle-relative](references/docs/ch21-the-polygon-group-12-rr-fill-rectangle-relative.md), [08-ew-edge-wedge](references/docs/ch21-the-polygon-group-08-ew-edge-wedge.md), [13-wg-fill-wedge](references/docs/ch21-the-polygon-group-13-wg-fill-wedge.md)
+- [polygon-mode](references/polygon-mode.md) — Build arbitrary polygons and subpolygons in the polygon buffer with PM, then outline them with EP or fill them with FP. · [00-overview](references/docs/ch21-the-polygon-group-00-overview.md), [01-using-the-polygon-buffer](references/docs/ch21-the-polygon-group-01-using-the-polygon-buffer.md), [04-drawing-polygons](references/docs/ch21-the-polygon-group-04-drawing-polygons.md), [10-pm-polygon-mode-command](references/docs/ch21-the-polygon-group-10-pm-polygon-mode-command.md), [06-ep-edge-polygon](references/docs/ch21-the-polygon-group-06-ep-edge-polygon.md), [09-fp-fill-polygon](references/docs/ch21-the-polygon-group-09-fp-fill-polygon.md)
+- [line-attributes](references/line-attributes.md) — Select pens with SP and set width with PW and WU, line ends and joins with LA, dash patterns with LT and UL, and vertex symbols with SM. · [00-overview](references/docs/ch22-the-line-and-fill-attributes-group-00-overview.md), [01-using-line-attributes-and-types](references/docs/ch22-the-line-and-fill-attributes-group-01-using-line-attributes-and-types.md), [03-selecting-a-pen-and-changing-line-width](references/docs/ch22-the-line-and-fill-attributes-group-03-selecting-a-pen-and-changing-line-width.md), [11-sp-select-pen](references/docs/ch22-the-line-and-fill-attributes-group-11-sp-select-pen.md), [08-pw-pen-width](references/docs/ch22-the-line-and-fill-attributes-group-08-pw-pen-width.md), [15-wu-pen-width-unit-selection](references/docs/ch22-the-line-and-fill-attributes-group-15-wu-pen-width-unit-selection.md), [06-la-line-attributes](references/docs/ch22-the-line-and-fill-attributes-group-06-la-line-attributes.md), [07-lt-line-type](references/docs/ch22-the-line-and-fill-attributes-group-07-lt-line-type.md), [14-ul-user-defined-line-type](references/docs/ch22-the-line-and-fill-attributes-group-14-ul-user-defined-line-type.md), [10-sm-symbol-mode](references/docs/ch22-the-line-and-fill-attributes-group-10-sm-symbol-mode.md)
+- [fills-and-transparency](references/fills-and-transparency.md) — Choose fill types with FT, shading, hatching and cross-hatch, anchor patterns with AC, define raster fills with RF, screen vectors with SV and set TR. · [02-using-fill-types](references/docs/ch22-the-line-and-fill-attributes-group-02-using-fill-types.md), [05-ft-fill-type](references/docs/ch22-the-line-and-fill-attributes-group-05-ft-fill-type.md), [04-ac-anchor-corner](references/docs/ch22-the-line-and-fill-attributes-group-04-ac-anchor-corner.md), [09-rf-raster-fill-definition](references/docs/ch22-the-line-and-fill-attributes-group-09-rf-raster-fill-definition.md), [12-sv-screened-vectors](references/docs/ch22-the-line-and-fill-attributes-group-12-sv-screened-vectors.md), [13-tr-transparency-mode](references/docs/ch22-the-line-and-fill-attributes-group-13-tr-transparency-mode.md)
+- [labels](references/labels.md) — Print text with LB and place it with LO, CP and DT; set direction with DI, DR and DV, size with SI and SR, slant with SL, spacing with ES and TD. · [00-overview](references/docs/ch23-the-character-group-00-overview.md), [01-printing-labels](references/docs/ch23-the-character-group-01-printing-labels.md), [02-default-label-conditions](references/docs/ch23-the-character-group-02-default-label-conditions.md), [03-enhancing-labels](references/docs/ch23-the-character-group-03-enhancing-labels.md), [04-working-with-the-character-cell](references/docs/ch23-the-character-group-04-working-with-the-character-cell.md), [17-lb-label](references/docs/ch23-the-character-group-17-lb-label.md), [18-lo-label-origin](references/docs/ch23-the-character-group-18-lo-label-origin.md), [12-dt-define-label-terminator](references/docs/ch23-the-character-group-12-dt-define-label-terminator.md), [09-cp-character-plot](references/docs/ch23-the-character-group-09-cp-character-plot.md), [14-es-extra-space](references/docs/ch23-the-character-group-14-es-extra-space.md), [10-di-absolute-direction](references/docs/ch23-the-character-group-10-di-absolute-direction.md), [11-dr-relative-direction](references/docs/ch23-the-character-group-11-dr-relative-direction.md), [13-dv-define-variable-text-path](references/docs/ch23-the-character-group-13-dv-define-variable-text-path.md), [22-si-absolute-character-size](references/docs/ch23-the-character-group-22-si-absolute-character-size.md), [24-sr-relative-character-size](references/docs/ch23-the-character-group-24-sr-relative-character-size.md), [23-sl-character-slant](references/docs/ch23-the-character-group-23-sl-character-slant.md), [26-td-transparent-data](references/docs/ch23-the-character-group-26-td-transparent-data.md)
+- [fonts](references/fonts.md) — Define and select label fonts: standard and alternate fonts with SD, AD, SS and SA, PCL font IDs with FI and FN, SB bitmap fonts and CF character fill. · [05-using-fonts](references/docs/ch23-the-character-group-05-using-fonts.md), [06-designating-and-selecting-fonts](references/docs/ch23-the-character-group-06-designating-and-selecting-fonts.md), [21-sd-standard-font-definition](references/docs/ch23-the-character-group-21-sd-standard-font-definition.md), [07-ad-alternate-font-definition](references/docs/ch23-the-character-group-07-ad-alternate-font-definition.md), [25-ss-select-standard-font](references/docs/ch23-the-character-group-25-ss-select-standard-font.md), [19-sa-select-alternate-font](references/docs/ch23-the-character-group-19-sa-select-alternate-font.md), [15-fi-select-primary-font](references/docs/ch23-the-character-group-15-fi-select-primary-font.md), [16-fn-select-secondary-font](references/docs/ch23-the-character-group-16-fn-select-secondary-font.md), [20-sb-scalable-or-bitmap-fonts](references/docs/ch23-the-character-group-20-sb-scalable-or-bitmap-fonts.md), [08-cf-character-fill-mode](references/docs/ch23-the-character-group-08-cf-character-fill-mode.md)
+- [programming-hints](references/programming-hints.md) — Troubleshoot jobs and avoid common errors: PCL parsing, job control, page control, fonts, raster, macros, HP-GL/2 tips and performance. · [01-pcl-command-parsing](references/docs/ch24-programming-hints-01-pcl-command-parsing.md), [02-job-control](references/docs/ch24-programming-hints-02-job-control.md), [03-pcl-page-control-1](references/docs/ch24-programming-hints-03-pcl-page-control-1.md), [04-pcl-cursor-positioning](references/docs/ch24-programming-hints-04-pcl-cursor-positioning.md), [05-fonts](references/docs/ch24-programming-hints-05-fonts.md), [06-pcl-raster-graphics](references/docs/ch24-programming-hints-06-pcl-raster-graphics.md), [07-macros](references/docs/ch24-programming-hints-07-macros.md), [08-hp-gl-2-vector-graphics](references/docs/ch24-programming-hints-08-hp-gl-2-vector-graphics.md), [09-performance](references/docs/ch24-programming-hints-09-performance.md), [10-troubleshooting-commands](references/docs/ch24-programming-hints-10-troubleshooting-commands.md), [11-common-errors](references/docs/ch24-programming-hints-11-common-errors.md)
+- [glossary](references/docs/glossary-glossary.md) — Look up the manual's definitions of HP-GL/2 and PCL terms such as plotter unit, user unit, P1/P2, chord angle and picture frame.
 
 ## Source docs
 
-Verbatim copies, for details not covered above:
+- [index](references/docs/index.md)
+- [00-overview](references/docs/ch17-an-introduction-to-hp-gl-2-vector-graphics-00-overview.md)
+- [01-learning-hp-gl-2](references/docs/ch17-an-introduction-to-hp-gl-2-vector-graphics-01-learning-hp-gl-2.md)
+- [02-hp-gl-2-commands-and-syntax](references/docs/ch17-an-introduction-to-hp-gl-2-vector-graphics-02-hp-gl-2-commands-and-syntax.md)
+- [04-the-hp-gl-2-coordinate-system](references/docs/ch17-an-introduction-to-hp-gl-2-vector-graphics-04-the-hp-gl-2-coordinate-system.md)
+- [06-the-vector-graphics-limits](references/docs/ch17-an-introduction-to-hp-gl-2-vector-graphics-06-the-vector-graphics-limits.md)
+- [07-hp-gl-2-units-of-measure](references/docs/ch17-an-introduction-to-hp-gl-2-vector-graphics-07-hp-gl-2-units-of-measure.md)
+- [08-pen-status-and-location](references/docs/ch17-an-introduction-to-hp-gl-2-vector-graphics-08-pen-status-and-location.md)
+- [10-absolute-and-relative-pen-movement](references/docs/ch17-an-introduction-to-hp-gl-2-vector-graphics-10-absolute-and-relative-pen-movement.md)
+- [03-typical-hp-gl-2-plot-command-sequence](references/docs/ch18-the-picture-frame-03-typical-hp-gl-2-plot-command-sequence.md)
 
-- [index.md](references/index.md)
-- [ch17-an-introduction-to-hp-gl-2-vector-graphics/00-overview.md](references/ch17-an-introduction-to-hp-gl-2-vector-graphics-00-overview.md)
-- [ch17-an-introduction-to-hp-gl-2-vector-graphics/02-hp-gl-2-commands-and-syntax.md](references/ch17-an-introduction-to-hp-gl-2-vector-graphics-02-hp-gl-2-commands-and-syntax.md)
-- [ch17-an-introduction-to-hp-gl-2-vector-graphics/03-using-hp-gl-2-with-programming-languages.md](references/ch17-an-introduction-to-hp-gl-2-vector-graphics-03-using-hp-gl-2-with-programming-languages.md)
+Use the numbered contents in long documents to read one section.
