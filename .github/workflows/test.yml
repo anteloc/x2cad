@@ -25,6 +25,8 @@ jobs:
           cd /tmp
           /tmp/x2cad-wheel/bin/x2cad to-hpgl "$GITHUB_WORKSPACE/tests/fixtures/drawings/line-art.svg" -o plot.hgl
           /tmp/x2cad-wheel/bin/x2cad to-svg plot.hgl -o plot.svg
+          /tmp/x2cad-wheel/bin/x2cad init museum --template building
+          /tmp/x2cad-wheel/bin/x2cad draw out/museum/*.py --check --json
       - name: Check standalone DXF conversion without previews
         run: |
           uv venv /tmp/x2cad-dxf --python 3.13
@@ -57,3 +59,15 @@ jobs:
           path: |
             artifacts/**/*.png
             artifacts/**/*.json
+
+  photo:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: '3.13'
+      - run: uv sync --locked --extra photo --extra preview
+      - run: uv run --no-sync pytest tests/test_camera.py tests/test_photo.py tests/test_survey.py tests/test_workflows.py
+        env:
+          HF_HUB_OFFLINE: '1'

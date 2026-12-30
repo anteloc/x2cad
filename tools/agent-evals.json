@@ -1,0 +1,15 @@
+{
+  "illustration": "Draw a coastal lighthouse at sunset with a lantern, rail, tapering tower and three distinct wave bands. Use three pen colors.",
+  "pattern": "Draw a six by four repeating tile pattern with alternating rotations and a continuous outer border. Keep all tiles equally spaced.",
+  "schematic": "Draw a water circuit with a reservoir, pump, filter and return path. Label each stage and show flow direction without crossing labels.",
+  "component": "Draft an A3 mounting plate 120 by 60 mm with four 10 mm through holes on a centered 90 by 30 mm grid. Show dimensions, center marks and scale.",
+  "assembly": "Create a build123d assembly with a 120 by 60 by 10 mm base and a centered 36 mm diameter boss 20 mm tall. Draw aligned front and top views and a section.",
+  "plan": "Design a 12 by 7.5 m studio floor plan with a store, an accessible entrance, internal door swings, room areas, windows and overall dimensions.",
+  "building": "Design a three-storey natural history museum with 6000 m2 total gross area. Give each floor a distinct programme. Include public and service circulation, labelled galleries and vertical connections. Submit three floor plans, a section and an elevation sheet at consistent scale.",
+  "bricks": "Draw front and top views and an itemized parts list for a two-course LEGO wall with staggered joints. Show the stud spacing.",
+  "mechanism": "Draw a Technic 3 to 1 reduction using 8 and 24 tooth gears. Mark both pitch circles, axle positions, spacing and the input gear.",
+  "steps": "Draw three cumulative assembly steps for a small LEGO bridge with two piers and a spanning plate. Distinguish each new layer.",
+  "photo": "Trace the visible wireframe and connecting edges in the supplied side image. Preserve perspective, identify the two faces and provide a check overlay.",
+  "measured": "Use the supplied side image and corner measurements to remove perspective. Draw the near face at 1:5 with width and height dimensions and report calibration error.",
+  "survey": "Using all three supplied views and corresponding near and far marks, recover the wireframe. Edge a-b measures 1200 mm. Produce side, right and top views at 1:5. Report uncertainty and include an overlay for each source."
+}

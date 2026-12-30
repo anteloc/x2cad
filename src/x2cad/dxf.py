@@ -12,6 +12,7 @@ from .coordinates import clip_segment
 from .curves import TOLERANCE_MM
 from .errors import ConversionError, UnsupportedFeatureError, install_hint
 from .geometry import MAX_COORDINATE, UNITS_PER_MM, Drawing, Fill, Frame, Pen, Trace, check_point
+from .linetypes import dash
 from .polygons import clipped_fill, solid_regions
 
 try:
@@ -127,7 +128,10 @@ def _validate_geometry(entity):
                 not isinstance(e, (LineEdge, ArcEdge)) for e in path.edges
             ):
                 unsupported(entity, "expected line or circular hatch edges")
-    elif kind not in {"ARC", "CIRCLE", "SOLID", "TRACE"}:
+    elif kind in {"SOLID", "TRACE"}:
+        if len({v.z for v in entity.wcs_vertices()}) > 1:
+            unsupported(entity, "3D fill with varying elevation")
+    elif kind not in {"ARC", "CIRCLE"}:
         unsupported(entity, "expected 2D model-space geometry")
 
 
@@ -137,7 +141,7 @@ def _arc_tolerance(radius, scale):
     return min(TOLERANCE_MM / scale, radius / 8)
 
 
-def _vertices(entity, scale):
+def _vertices(entity, scale, breaks=None):
     kind = entity.dxftype()
     if kind == "LINE":
         return [entity.dxf.start, entity.dxf.end]
@@ -155,7 +159,11 @@ def _vertices(entity, scale):
                         arc.reverse()
                     path.extend(arc[1:-1])
                 path.append(b)
+                if breaks is not None:
+                    breaks.append(len(path) - 1)
             return path
+        if breaks is not None:
+            breaks.extend(range(1, len(points)))
         return points
     if kind in {"ARC", "CIRCLE", "ELLIPSE", "SPLINE"}:
         tolerance = TOLERANCE_MM / scale
@@ -265,7 +273,7 @@ def visible_entities(entities, ctx):
             continue
         if len(props.color) == 9 and props.color[7:] != "ff":
             unsupported(entity, "partial transparency")
-        if props.linetype_name != "CONTINUOUS":
+        if props.linetype_name != "CONTINUOUS" and not props.linetype_pattern:
             unsupported(entity, f"linetype {props.linetype_name}")
         _validate_geometry(entity)
         yield entity, props
@@ -287,12 +295,33 @@ def read_dxf(data: bytes, dxf_units: str | None = None, page: Frame | None = Non
             if area:
                 items.append(area)
             continue
-        points = [(p.x * scale, p.y * scale) for p in _vertices(entity, scale)]
+        # PLINEGEN (bit 128) controls continuity across original polyline vertices.
+        restart = (
+            props.linetype_pattern
+            and entity.dxftype() in {"POLYLINE", "LWPOLYLINE"}
+            and not entity.dxf.flags & 128
+        )
+        breaks = [] if restart else None
+        points = [(p.x * scale, p.y * scale) for p in _vertices(entity, scale, breaks)]
         if len(points) < 2:
             raise ConversionError("Invalid DXF path with fewer than two vertices")
         for point in points:
             check_point(point)
-        items.extend(_strokes(points, pen, page))
+        if props.linetype_pattern:
+            pattern = [length * scale * props.linetype_scale for length in props.linetype_pattern]
+            start = 0
+            for end in breaks or [len(points) - 1]:
+                for piece in dash(points[start : end + 1], pattern)[0]:
+                    if len(piece) == 1:
+                        if not page or clip_segment(
+                            piece[0], piece[0], (0, 0, page.width, page.height)
+                        ):
+                            items.append(Trace(piece, pen))
+                    else:
+                        items.extend(_strokes(piece, pen, page))
+                start = end
+        else:
+            items.extend(_strokes(points, pen, page))
     return Drawing(items, page).require_ink()
 
 

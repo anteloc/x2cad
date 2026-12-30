@@ -1,10 +1,15 @@
 """Command-line interfaces delegate conversion and rendering to the public API."""
 
 import argparse
+import json
 import runpy
 import sys
+import traceback
 from collections import Counter
+from contextlib import nullcontext, redirect_stdout
+from dataclasses import asdict
 from pathlib import Path
+from time import perf_counter
 
 from . import (
     Plot,
@@ -23,8 +28,9 @@ from . import (
 from .errors import ConversionError
 from .geometry import Drawing, Frame
 from .io import atomic_write
-from .preview import file_format
-from .sections import Program, diff
+from .metrics import measure_caches
+from .preview import draft_png, file_format, section_image, sheet_previews
+from .sections import Program, check_id, diff
 
 STATUSES = ("changed", "added", "removed", "moved", "affected")
 
@@ -115,9 +121,58 @@ def _to_png(args: argparse.Namespace) -> bytes:
     return convert(data.decode("utf-8") if kind == "svg" else data, **options)
 
 
+TEMPLATES = Path(__file__).with_name("templates")
+
+
+def _init(args):
+    folder = Path("out") / check_id(args.name)
+    files = {f"{args.name}.py": (TEMPLATES / f"{args.template}.py").read_bytes()}
+    if args.template == "building":
+        files["building_set/__init__.py"] = files.pop(f"{args.name}.py")
+        for i, label in enumerate((args.name, "level-2", "level-3", "section", "elevations"), 1):
+            filename = f"{label}.py" if i == 1 else f"{i}-{label}.py"
+            if filename in files:
+                raise ConversionError("Choose a project name distinct from the sheet filenames")
+            files[filename] = f"from building_set import sheet\n\nplot = sheet({i})\n".encode()
+    if args.template in {"photo", "measured", "survey"}:
+        try:
+            from ._samples import sources
+        except ImportError as exc:
+            from .errors import install_hint
+
+            raise ConversionError(install_hint("photo")) from exc
+
+        files.update({f"inputs/{name}": data for name, data in sources(args.template).items()})
+    # Create an entirely new project, never merge it into an existing drawing.
+    folder.mkdir(parents=True)
+    for name, data in files.items():
+        path = folder / name
+        path.parent.mkdir(exist_ok=True)
+        with path.open("xb") as file:
+            file.write(data)
+        print(path)
+
+
 def _script_plot(script: Path) -> Plot:
-    sys.path.insert(0, str(script.resolve().parent))  # So it can import its neighbors, as usual.
-    plot = runpy.run_path(str(script), run_name="__main__").get("plot")
+    directory = script.resolve().parent
+    original = sys.path.copy()
+    loaded = set(sys.modules)
+    sys.path.insert(0, str(directory))
+    try:
+        plot = runpy.run_path(str(script), run_name="__main__").get("plot")
+    except (ConversionError, OSError) as exc:
+        traceback.print_exc()
+        raise SystemExit(str(exc)) from exc
+    finally:
+        sys.path[:] = original
+        # A later sheet may have an identically named helper in its own folder.
+        for key in sys.modules.keys() - loaded:
+            path = getattr(sys.modules[key], "__file__", None)
+            if path and (
+                Path(path).parent == directory
+                or Path(path).is_relative_to(directory / key.split(".")[0])
+            ):
+                del sys.modules[key]
     if not isinstance(plot, Plot):
         raise SystemExit(f"x2cad: {script} must assign a Plot to a variable named plot")
     return plot
@@ -127,26 +182,14 @@ def _read_previous(path: Path) -> Program | None:
     try:
         return Program.read(path.read_bytes())
     except (ConversionError, OSError, UnicodeError):
-        return None  # Nothing to compare with.
+        return None
 
 
-def _draw(plot: Plot, args: argparse.Namespace) -> None:
-    output = args.output or args.script.with_suffix(".hgl")
-    if output.resolve() == args.script.resolve():
-        raise ConversionError("The HPGL output must not overwrite the script")
-    data = plot.hpgl()
-    previous = _read_previous(output)
-    atomic_write(output, data)
-    print(f"wrote {output}\n{plot.summary()}", flush=True)
-    program = Program.read(data)
-    if previous is not None and (previous.sections or program.sections):
-        print(_changes(diff(previous, program), program), flush=True)
-    preview, grid = output.with_suffix(".png"), output.with_name(f"{output.stem}-grid.png")
-    atomic_write(preview, render_hpgl(data, dpi=args.dpi, page_size_mm=plot.page))
-    atomic_write(
-        grid, render_hpgl(data, dpi=args.dpi, page_size_mm=plot.page, grid_mm=args.grid_mm)
-    )
-    print(f"preview {preview}\ngrid {grid} ({args.grid_mm:g} mm)")
+def _sheet(script, output, args, files):
+    started = perf_counter()
+    with measure_caches() as caches:
+        plot = _script_plot(script)
+    built = perf_counter()
     if args.photo_crop and len(plot._overlays) != 1 and not args.photo:
         raise ConversionError(
             f"--photo-crop needs --photo, one of {_photos(plot)}"
@@ -155,11 +198,128 @@ def _draw(plot: Plot, args: argparse.Namespace) -> None:
         )
     if args.photo and f"photo-{args.photo}" not in plot._overlays:
         raise ConversionError(f"--photo must be one of {_photos(plot)}")
-    for name, overlay in plot._overlays.items():
-        if args.photo in (None, name.removeprefix("photo-")):
-            over = output.with_name(f"{output.stem}-{name}.png")
-            atomic_write(over, overlay(data, args.photo_crop))
-            print(f"photo {over}")
+    data, program, ink = plot._compile()
+    summary = plot.summary(full=args.json)
+    previous = _read_previous(output)
+    changes = (
+        diff(previous, program) if previous and (previous.sections or program.sections) else None
+    )
+    checked = perf_counter()
+    page = Frame.page(plot.page)
+    details = []
+    paths = []
+
+    def add(path, content, label):
+        resolved = path.resolve()
+        if (
+            resolved in files
+            or resolved in args.sources
+            or path.is_dir()
+            or not path.parent.is_dir()
+        ):
+            raise ConversionError(f"Conflicting or unavailable drawing destination {path}")
+        files[resolved] = (path, content)
+        paths.append(str(path))
+        details.append(label)
+
+    if not args.check:
+        add(output, data, f"wrote {output}")
+        preview = output.with_suffix(".png")
+        if args.draft:
+            dpi = min(args.dpi, 1500 * 25.4 / max(plot.page))
+            image = draft_png(program.drawing(), page, dpi)
+            add(preview, image, f"draft {preview}")
+        elif args.final:
+            image = hpgl_to_img(data, page_size_mm=plot.page)
+            add(preview, image, f"final {preview}")
+        else:
+            grid = output.with_name(f"{output.stem}-grid.png")
+            image, gridded = sheet_previews(data, page, args.dpi, args.grid_mm)
+            add(preview, image, f"preview {preview}")
+            add(grid, gridded, f"grid {grid} ({args.grid_mm:g} mm)")
+    rendered = perf_counter()
+    if not args.check and (not args.final or args.photo or args.photo_crop):
+        for name, overlay in plot._overlays.items():
+            if args.photo in (None, name.removeprefix("photo-")):
+                over = output.with_name(f"{output.stem}-{name}.png")
+                add(
+                    over,
+                    overlay(program, args.photo_crop, draft=args.draft and not args.photo_crop),
+                    f"photo {over}",
+                )
+    end = perf_counter()
+    timings = {
+        name: round(1000 * (b - a), 2)
+        for name, a, b in [
+            ("script", started, built),
+            ("validation", built, checked),
+            ("render", checked, rendered),
+            ("overlays", rendered, end),
+            ("total", started, end),
+        ]
+    }
+    if args.json:
+        return {
+            "script": str(script),
+            "page_mm": plot.page,
+            "ink_mm": asdict(ink),
+            "commands": len(program.tokens),
+            "sections": len(program.sections),
+            "outputs": paths,
+            "warnings": [
+                line.removeprefix("WARNING: ")
+                for line in summary.splitlines()
+                if line.startswith("WARNING: ")
+            ],
+            "notes": plot._notes,
+            "changes": None
+            if changes is None
+            else [{"id": s.id, "status": status} for status, s in changes],
+            "timings_ms": timings,
+            "cache": dict(caches),
+        }
+    report = [details.pop(0) if details else f"checked {script}", summary]
+    if changes is not None:
+        report.append(_changes(changes, program))
+    if args.timings:
+        details.append("time (ms) " + " ".join(f"{key}={value}" for key, value in timings.items()))
+        if caches:
+            details.append("cache " + " ".join(f"{key}={value}" for key, value in caches.items()))
+    return "\n".join(report + details)
+
+
+def _draw(args):
+    files = {}
+    results = []
+    script = None
+    try:
+        if args.output and len(args.script) != 1:
+            raise ConversionError("-o requires a single script")
+        if args.dpi <= 0 or not 0 < args.grid_mm < float("inf"):
+            raise ConversionError("DPI and grid spacing must be positive")
+        if args.check and (args.photo or args.photo_crop):
+            raise ConversionError("Use --draft for photo overlays")
+        args.sources = {path.resolve() for path in args.script}
+        with redirect_stdout(sys.stderr) if args.json else nullcontext():
+            for script in args.script:
+                output = args.output or script.with_suffix(".hgl")
+                results.append(_sheet(script, output, args, files))
+        for path, content in files.values():
+            atomic_write(path, content)
+    except (Exception, SystemExit) as exc:
+        if not args.json:
+            raise
+        print(
+            json.dumps(
+                {"script": str(script) if script else None, "error": str(exc), "outputs": []}
+            )
+        )
+        raise SystemExit(1) from None
+    print(
+        json.dumps(results[0] if len(results) == 1 else results)
+        if args.json
+        else "\n".join(results)
+    )
 
 
 def _photos(plot) -> list[str]:
@@ -240,6 +400,7 @@ def _sections_parser(subcommands) -> None:
     extract = action(
         "extract", "Write the selected sections with the state they need, to fix on their own"
     )
+    _page_option(extract)
     extract.add_argument("-o", "--output", type=Path, required=True)
     replace = action("replace", "Put the edited sections of PART back, matched by id", select=None)
     replace.add_argument("part", type=Path)
@@ -265,23 +426,16 @@ def _sections(args: argparse.Namespace) -> None:
     elif args.action == "show":
         print("".join(s.text for s in chosen), end="")
     elif args.action in {"render", "extract"}:
-        isolated = program.isolate(chosen).hpgl()
         if args.action == "extract":
-            atomic_write(args.output, isolated)
-        elif not any(s.draws for s in chosen):
-            raise ConversionError("The selected sections draw nothing")
+            isolated = program.isolate(chosen)
+            if any(program.items(s, page) != isolated.items(s, page) for s in chosen):
+                raise ConversionError(
+                    "Selection depends on other sections. Include the preceding moves or shapes"
+                )
+            content = isolated.hpgl()
         else:
-            background = None if args.isolate else program.hpgl()
-            atomic_write(
-                args.output,
-                render_hpgl(
-                    isolated,
-                    dpi=args.dpi,
-                    page_size_mm=args.page_size_mm,
-                    grid_mm=args.grid_mm,
-                    background=background,
-                ),
-            )
+            content = section_image(program, chosen, page, args.isolate, args.dpi, args.grid_mm)
+        atomic_write(args.output, content)
         print("\n".join([f"wrote {args.output}", *(f"  {s.id}  {s.title}" for s in chosen)]))
     else:
         new = (
@@ -376,14 +530,37 @@ def main(argv: list[str] | None = None) -> None:
     compare.add_argument("--dpi", type=int, default=300)
     _page_option(compare)
     _units_option(compare)
+    init = subcommands.add_parser("init", help="Create a drawing script under out/NAME")
+    init.add_argument("name")
+    init.add_argument(
+        "--template", choices=sorted(p.stem for p in TEMPLATES.glob("*.py")), default="illustration"
+    )
     draw = subcommands.add_parser(
         "draw",
         help="Run a Python drawing script, then write its HPGL and PNG previews "
         "(previews require the preview extra)",
     )
-    draw.add_argument("script", type=Path, help="Python file that assigns a Plot to `plot`")
+    draw.add_argument(
+        "script", nargs="+", type=Path, help="Python file that assigns a Plot to `plot`"
+    )
     draw.add_argument(
         "-o", "--output", type=Path, help="HPGL file (default: the script path with .hgl)"
+    )
+    modes = draw.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--check", action="store_true", help="Validate drawings without writing files"
+    )
+    modes.add_argument(
+        "--draft",
+        action="store_true",
+        help="Quick PNG up to 1500 pixels, HPGL and optional overlays",
+    )
+    modes.add_argument(
+        "--final", action="store_true", help="HPGL and a 3000 pixel PNG with page margins"
+    )
+    draw.add_argument("--timings", action="store_true", help="Show stage timings and cache use")
+    draw.add_argument(
+        "--json", action="store_true", help="Print a machine-readable report per sheet"
     )
     draw.add_argument("--dpi", type=int, default=150)
     _grid_option(draw, 10)
@@ -406,11 +583,12 @@ def main(argv: list[str] | None = None) -> None:
     photo_grid.add_argument("-o", "--output", type=Path, required=True, help="PNG image")
     _crop_option(photo_grid, "--crop", "Enlarge this box of the photo")
     args = parser.parse_args(argv)
-    # Run the script outside the error handler: its traceback locates the mistake.
-    plot = _script_plot(args.script) if args.command == "draw" else None
     try:
+        if args.command == "init":
+            _init(args)
+            return
         if args.command == "draw":
-            _draw(plot, args)
+            _draw(args)
             return
         if args.command == "sections":
             _sections(args)

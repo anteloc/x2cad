@@ -14,6 +14,7 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 
+from ._photo_cache import cached
 from .drafting import View
 from .dsl import Plot, spline_spans
 from .errors import ConversionError, install_hint
@@ -22,8 +23,8 @@ from .sections import check_id
 try:
     import numpy as np
     import shapely
-    from PIL import Image, ImageDraw
-    from PIL.ExifTags import IFD, Base
+    from PIL import ImageDraw
+    from PIL.ExifTags import Base
     from scipy.interpolate import CubicSpline, RBFInterpolator, splev, splprep
     from scipy.optimize import least_squares
     from scipy.spatial.transform import Rotation
@@ -31,6 +32,7 @@ except ImportError as exc:  # pragma: no cover - exercised only without the extr
     raise ImportError(install_hint("photo")) from exc
 
 from .photo import (
+    CACHE,
     CLICK,
     INK,
     MARGIN_PX,
@@ -65,9 +67,19 @@ LOOKS = {
     "left": np.array([[0, 1, 0], [0, 0, 1]]),
     "top": np.array([[1, 0, 0], [0, -1, 0]]),
 }
-OPTIONS = {"closed", "exclude", "id", "include", "mirror", "on", "over", "single", "title"} | set(
-    "xyz"
-)
+OPTIONS = {
+    "refine",
+    "candidates",
+    "closed",
+    "exclude",
+    "id",
+    "include",
+    "mirror",
+    "on",
+    "over",
+    "single",
+    "title",
+} | set("xyz")
 
 
 @dataclass(frozen=True)
@@ -114,11 +126,9 @@ def _facing(angle: float) -> np.ndarray:
     return np.array([[c, -s, 0], [0, 0, -1], [-s, -c, 0]])
 
 
-def _lens(path, size):
+def _lens(data, size):
     """The focal lengths in pixels that the photo's data may mean, how sure they are, and how far
     the optical axis may be from the middle, as fractions of the longer side."""
-    with Image.open(path) as image:
-        data = image.getexif().get_ifd(IFD.Exif)
     long, short = max(size), min(size)
     lens = float(data.get(Base.FocalLengthIn35mmFilm) or 0) / 35
     zoom = float(data.get(Base.DigitalZoomRatio) or 1) or 1
@@ -172,8 +182,7 @@ class Survey:
         self.photos = {name: Photo(Path(folder) / file) for name, (file, _) in photos.items()}
         self.angles = {name: float(angle) for name, (_, angle) in photos.items()}
         self._lenses = {
-            name: _lens(Path(folder) / file, self.photos[name].image.size)
-            for name, (file, _) in photos.items()
+            name: _lens(photo._exif, photo.image.size) for name, photo in self.photos.items()
         }
         self.points: dict[str, np.ndarray] = {}  # The position of every point.
         self.parts: dict[str, Part] = {}
@@ -227,11 +236,18 @@ class Survey:
 
         best = None
         for counted in (0, 1) if any(a != b for (a, b), _, _ in self._lenses.values()) else (0,):
-            found = self._adjust(
+            args = (
                 shots, shot, point, flip, pixel, len(names), counted,
                 [index[n] for n in middle], [index[n] for n in ground], index[origin],
                 (index[scale[0]], index[scale[1]], scale[2]),
             )  # fmt: skip
+            sizes = tuple(p.image.size for p in self.photos.values())
+            found = cached(
+                CACHE,
+                "survey",
+                (args, sizes, self.angles, self._lenses),
+                partial(self._adjust, *args),
+            )
             if best is None or found[0] < best[0]:
                 best = found
         _, self._shots, positions, exact = best
@@ -352,7 +368,7 @@ class Survey:
 
     def trace(
         self, id: str, *, include=None, exclude=None, mirror=False, single=False, on=None,
-        title=None, x=None, y=None, z=None, **boxes,
+        title=None, x=None, y=None, z=None, refine=False, candidates=False, **boxes,
     ) -> np.ndarray:  # fmt: skip
         """Trace what a box (left, top, right, bottom) encloses, in one photo or more.
 
@@ -363,9 +379,15 @@ class Survey:
         lines, problems = {}, []
         for name, box in boxes.items():
             points = ((some or {}).get(name, ()) for some in (include, exclude))
-            shape, cells, found = self.photos[self._known(name)]._segment(id, box, *points)
+            shape, cells, found = self.photos[self._known(name)]._segment(
+                id, box, *points, refine=refine, candidates=candidates
+            )
             problems += [f"{problem} in {name!r}" for problem in found]
             largest = max(shapely.get_parts(shape), key=lambda area: area.area)
+            if shape.geom_type == "MultiPolygon" or largest.interiors:
+                problems.append(
+                    f"only the largest exterior in {name!r} was used. Trace separate parts and openings individually"
+                )
             lines[name] = np.array(_smooth(largest.exterior.coords, min(cells)))
         return self._place(id, lines, [], True, mirror, single, on, (x, y, z), title, problems)
 
@@ -424,7 +446,9 @@ class Survey:
             away = self._surface(id, first, pixels, on)
         elif len(lines) > 1:
             known = [(at, float(shot.ahead(place[None])[0])) for at, place, _ in ties]
-            away, seen, sure = self._match(first, lines, known, along, closed, mirror)
+            args = (first, lines, known, along, closed, mirror)
+            inputs = (tuple(lines), args, self._shots, self.points, [self._click(n) for n in lines])
+            away, seen, sure = cached(CACHE, "match", inputs, partial(self._match, *args))
             problems += [
                 f"it is {off:.0f} pixels off in {name!r}. Check that both photos show the same line"
                 for name, off in seen.items()
@@ -683,7 +707,7 @@ class Survey:
         seen = ", ".join(f"{miss:.0f} in {name}" for name, miss in part.seen.items())
         return f"  {id:20} {ranges}   +-{part.sure:.0f}, pixels off: {seen}"
 
-    def _overlay(self, name: str, hpgl: bytes, crop=None) -> bytes:
+    def _overlay(self, name: str, hpgl, crop=None, *, draft=False) -> bytes:
         """All parts over a photo, where its camera would see them, to check them."""
         photo, shot = self.photos[name].image, self._shots[name]
         if crop is None:
@@ -693,7 +717,7 @@ class Survey:
             crop = self.photos[name]._around(
                 (left, top, right, bottom), 0.6 * max(right - left, bottom - top)
             )
-        image, place = _gridded(photo, _box(crop, photo.size))
+        image, place = _gridded(photo, _box(crop, photo.size), draft=draft)
         lined = image.copy()
         ink = ImageDraw.Draw(lined)
         for id, part in self.parts.items():

@@ -1,6 +1,6 @@
 import pytest
 
-from x2cad import ConversionError, Plot, UnsupportedFeatureError
+from x2cad import ConversionError, Plot
 from x2cad.hpgl import commands, read_hpgl
 from x2cad.linetypes import dash
 from x2cad.sections import Program
@@ -79,9 +79,18 @@ def test_invalid_line_types_are_rejected(program):
         commands(program)
 
 
-def test_lt99_is_reported_as_unsupported():
-    with pytest.raises(UnsupportedFeatureError, match="LT99"):
-        commands(b"LT99;")
+def test_lt99_resumes_only_at_the_same_position():
+    base = b"SP1;LT2,4,1;PD200,0;LT;"
+    assert spans(strokes(base + b"EA400,400;LT99;PD400,0;"))[-2:] == [(5, 6), (8, 10)]
+    for cmd in (b"SP1;", b"PW1;", b"PU240,0;"):
+        assert spans(strokes(base + cmd + b"LT99;PD400,0;"))[-1] in [(5, 10), (6, 10)]
+    with pytest.raises(ConversionError):
+        commands(b"LT99,2;")
+
+
+@pytest.mark.parametrize("reset", [b"IN;", b"DF;"])
+def test_finish_before_reset(reset):
+    assert spans(strokes(b"SP1;LT2,4,1;PD400,0;" + reset)) == [(0, 2), (4, 6), (8, 10)]
 
 
 def test_plot_line_types_follow_iso_proportions_of_the_pen_width():

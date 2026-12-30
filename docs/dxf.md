@@ -32,6 +32,7 @@ uv run --extra preview x2cad compare tests/fixtures/drawings/plate.dxf plate.hgl
   that needs positive coordinates, move the drawing in CAD before export.
 - DXF curves use a 0.02 mm flattening target in physical space. HPGL uses
   40 integer units per mm, adding up to 0.0125 mm rounding per axis.
+  Simple linetypes become individual strokes using the drawing and entity scales.
   For solid areas, `--hatch-spacing-mm 0.3` replaces fills with pen strokes.
 
 ### Input profile
@@ -49,7 +50,7 @@ Unsupported visible entities raise an error with the entity type and layer.
 | Layer and object attributes | Inherited layer and block properties, indexed colors, true color and physical lineweights. ACI 7 prints black on white |
 
 Excluded features include native DXF text and dimensions, geometric polyline
-widths, patterned linetypes and hatches, gradients, transparency, nested
+widths, complex linetypes with text or shapes, patterned hatches, gradients, transparency, nested
 blocks, arrays, external references, 3D geometry, paper-space layouts, binary
 DXF, DWG and AutoLISP. Flatten or explode unsupported content in CAD first.
 

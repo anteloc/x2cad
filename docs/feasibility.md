@@ -22,17 +22,17 @@ The [DXF skill](../.agents/skills/dxf/SKILL.md) guided the additional
 
 | Area | Implemented | Explicitly deferred |
 | --- | --- | --- |
-| DXF | ASCII model-space geometry, curves, simple blocks, pen layers, solid fills and previews | Binary files, paper-space layouts, annotations, patterned hatches, 3D geometry and direct SVG exchange |
+| DXF | ASCII model-space geometry, curves, simple blocks, simple linetypes, pen layers, solid fills and previews | Binary files, paper-space layouts, annotations, patterned hatches, 3D geometry and direct SVG exchange |
 | SVG geometry | `line`, `polyline`, `polygon`, `rect`, rounded corners, `circle`, `ellipse`, `path` with `M/L/H/V/Z/A/C/S/Q/T` and relative forms | Exact curve primitives in the output |
 | Coordinates | Absolute lengths, physical dimensions, [sizing from a root `viewBox`](converting.md#svg-input), aspect-ratio meet/none, affine/group transforms | Percentage lengths, nested viewports, slice/clipping |
-| Painting | Opaque solid strokes, compound fills and holes, presentation attributes, embedded and inline CSS, inheritance, visibility and `currentColor` | Gradients, partial transparency, dashes, markers, masks, filters, CSS at-rules |
+| Painting | Opaque solid and dashed strokes, compound fills and holes, presentation attributes, embedded and inline CSS, inheritance, visibility and `currentColor` | Gradients, partial transparency, percentage dash lengths, markers, masks, filters, CSS at-rules |
 | Structure | Root SVG, groups, `defs`, local `use` of shapes, groups and other instances, descriptive metadata, legacy `baseProfile` | Symbol viewports, external references, raster images, scripts |
 | SVG text | Left-to-right `text` and simple `tspan` runs, anchors, sizes and styles outlined in Roboto | Original font families, editable text, complex layout, text on a path |
 | HPGL | `IN`, `DF`, `CO`, `SP`, `PA`, `PR`, `PU`, `PD`, `CI`, `AA`, `AR`, `AT`, `RT`, `BZ`, `BR` with case-insensitive commands, optional semicolons, sign separators and real input coordinates | Device setup such as `PS`, encoded polylines, PCL wrappers |
 | HPGL labels | `LB` in ASCII and HP Roman-8 (such as Ø ± °), `DT`, `SI`, `SR`, `DI`, `DR`, `LO`, `CP`, `ES` and `SL` with fixed-cell Roboto outlines | Device fonts, other symbol sets, vertical text paths |
 | Areas | `PM`, `FP`, `EP`, `EA`, `ER`, `RA`, `RR`, `EW`, `WG`, `FT1`–`FT4`, solid SVG fills and optional hatch output | Raster patterns, shading and custom anchors |
 | Pens | `SP`, `NP`, `PC`, `PW`, `WU`, RGB and metric or relative widths | Physical pen replacement and device-specific palettes |
-| Line types | `LT` fixed types 1–8 with residue, adaptive types −1 to −8, dots (`LT0`), user patterns (`UL`), relative or metric pattern lengths, dashed outlines and hatch lines | `LT99` restore, line ends and joins (`LA`) |
+| Line types | `LT` fixed types 1–8 with residue, adaptive types −1 to −8, dots (`LT0`), user patterns (`UL`), relative or metric pattern lengths, dashed outlines and hatch lines and `LT99` restore | Line ends and joins (`LA`) |
 | HPGL coordinates | `IP`, `IR`, all three `SC` types, `IW` centerline clipping, `RO` quarter turns and explicit page bounds | Device hard margins, PCL picture-frame setup, clipping the full pen footprint |
 | Output | Deterministic absolute integer HPGL and SVG with physical pen widths, a miter limit of 5 and closed loops | Original XML hierarchy, command spelling, stroke appearance, unspecified margins |
 | Previews | Independent geometry interpretation, PNG, shared physical frame, overlays and differences | Hardware-specific clipping, paper transport, actual pen mechanics |

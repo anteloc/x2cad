@@ -166,6 +166,11 @@ def read_hpgl(data: bytes, page: Frame | None = None) -> Drawing:
 
 def interpret(data: bytes, page: Frame | None = None) -> Drawing:
     """Read the drawing, which may be empty."""
+    return interpret_commands(commands(data), page)
+
+
+def interpret_commands(tokens, page, boundaries=None):
+    """Optionally record painted item offsets at comment boundaries in one pass."""
     coordinates = Coordinates(page)
     polygons = Polygons()
     labels = Labels()
@@ -176,20 +181,26 @@ def interpret(data: bytes, page: Frame | None = None) -> Drawing:
     pens = Pens()
     lines = LineTypes()
     active_pen = None
+    active_section = 0
 
     def finish():
         if active:
             points = tuple((x / UNITS_PER_MM, y / UNITS_PER_MM) for x, y in active)
             strokes.extend(lines.apply([Trace(points, active_pen)], coordinates))
+            # A bare PD followed by a pen lift makes a dot in its original section.
+            if len(active) == 1 and boundaries is not None:
+                for i in range(active_section, len(boundaries)):
+                    boundaries[i] = len(strokes)
             active.clear()
 
     def begin(start):
-        nonlocal active_pen
+        nonlocal active_pen, active_section
         pen = pens.current(coordinates)
         if active and (active[-1] != start or active_pen != pen):
             finish()
         if not active:
             active_pen = pen
+            active_section = len(boundaries) if boundaries is not None else 0
             active.append(start)
 
     def move(target: Point):
@@ -214,14 +225,19 @@ def interpret(data: bytes, page: Frame | None = None) -> Drawing:
         u, v = coordinates.user(position)
         return u + x, v + y
 
-    for command in commands(data):
+    for command in tokens:
         name, values = command.name, command.values
+        if name == "CO" and boundaries is not None:
+            # A bare PD belongs to the following move if one follows.
+            if len(active) > 1:
+                finish()
+            boundaries.append(len(strokes))
         if name in {"CO", "DT"}:
             continue  # Comments do not draw, and the tokenizer applied DT.
         labels.observe(name, values)
-        if name in LINE_COMMANDS or name in {"SP", "PW"}:
+        if lines.ends_stroke(name):
             finish()  # The pattern changes from the next line on.
-        lines.observe(name, values)
+        lines.observe(name, values, position)
         if name in {"IN", "DF"}:
             polygons = Polygons()
         if name == "IN":

@@ -14,6 +14,7 @@ from tinycss2.color3 import parse_color
 from .curves import bezier_points, svg_arc_points
 from .errors import ConversionError, UnsupportedFeatureError
 from .geometry import BLACK, MITER_LIMIT, PEN_WIDTH_MM, Drawing, Fill, Frame, Pen, Trace, number
+from .linetypes import dash
 from .styles import INITIAL, computed_style, opaque, stroke_attributes, stylesheet
 from .typography import svg_run
 
@@ -224,7 +225,17 @@ def _apply_paint(element: ET.Element, tag: str, style: dict[str, str], label: st
     if fill != "none" and style["fill-rule"] not in {"evenodd", "nonzero"}:
         raise UnsupportedFeatureError(f"Unsupported fill-rule on {label}")
     if stroke != "none" and style["stroke-dasharray"] != "none":
-        raise UnsupportedFeatureError(f"Dashed stroke on {label}")
+        raw = style["stroke-dasharray"]
+        lengths = [length_mm(v) * 96 / 25.4 for v in re.split(r"\s*,\s*|\s+", raw)]
+        if min(lengths) < 0 or not math.isfinite(sum(lengths)):
+            raise ConversionError(f"Invalid stroke-dasharray on {label}")
+        if len(lengths) % 2:
+            lengths *= 2
+        if any(lengths):
+            element.set("stroke-dasharray", " ".join(map(number, lengths)))
+            element.set(
+                "stroke-dashoffset", number(length_mm(style["stroke-dashoffset"]) * 96 / 25.4)
+            )
     element.set("fill", fill)
     element.set("fill-rule", style["fill-rule"])
     element.set("stroke", stroke)
@@ -483,7 +494,28 @@ def read_svg(text: str) -> Drawing:
                     items.append(Fill(rings, Pen(rgb, index=index), element.values["fill-rule"]))
             if element.values.get("stroke") != "none":
                 rgb = tuple(bytes.fromhex(element.stroke.hex[1:]))
-                items.extend(Trace(c, Pen(rgb, width, index)) for c in contours)
+                pen = Pen(rgb, width, index)
+                if raw := element.values.get("stroke-dasharray"):
+                    pattern = _numbers(raw)
+                    phase = float(element.values.get("stroke-dashoffset", 0))
+                    if not element.transform.determinant:
+                        continue
+                    # Curves were flattened at physical tolerance. Measure dashes in local units.
+                    inverse = ~element.transform
+                    for contour in contours:
+                        local = [
+                            tuple(
+                                inverse.point_in_matrix_space(
+                                    (x * 96 / 25.4, (frame.height - y) * 96 / 25.4)
+                                )
+                            )
+                            for x, y in contour
+                        ]
+                        for part in dash(local, pattern, phase)[0]:
+                            if len(part) > 1 or cap != "butt":
+                                items.append(Trace(tuple(map(physical, part)), pen))
+                else:
+                    items.extend(Trace(c, pen) for c in contours)
     except (ValueError, TypeError, IndexError, ArithmeticError) as exc:
         if isinstance(exc, ConversionError):
             raise
