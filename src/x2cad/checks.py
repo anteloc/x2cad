@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from itertools import combinations, pairwise
 
 from .geometry import Fill, Trace, segments_cross
-from .hpgl import ENCODING, interpret
 from .sections import Program
 
 MIN_TEXT = 1.8  # mm: the smallest ISO 3098 lettering, for A4 and A3 sheets.
@@ -166,24 +165,21 @@ def _unreadable(label: Label, boxed_fills):
     return None
 
 
-def _ink(data: bytes):
-    """Every drawn line segment, with the id of the section that draws it and the number of
-    solid fills drawn before it, and all the solid fills."""
-    program = Program.read(data)
-    parts = [(None, interpret(program.preamble.encode(ENCODING)).items)]
-    parts += [(s.id, program.items(s)) for s in program.sections if s.draws]
+def _ink(program: Program):
+    """Record the number of earlier fills so we can test occlusion in paint order."""
     segments, fills = [], []
-    for section, items in parts:
-        for item in items:
-            if isinstance(item, Trace):
-                below = len(fills)
-                segments += [(section, below, a, b) for a, b in pairwise(item.points) if a != b]
-            else:
-                fills.append(item)
+    for section, item in program.drawn():
+        if isinstance(item, Trace):
+            below = len(fills)
+            segments.extend((section, below, a, b) for a, b in pairwise(item.points) if a != b)
+        else:
+            fills.append(item)
     return segments, fills
 
 
-def warnings(labels: list[Label], annotations: list[Annotation], data: bytes) -> list[str]:
+def warnings(
+    labels: list[Label], annotations: list[Annotation], program: Program, *, full=False
+) -> list[str]:
     found = []
     small = defaultdict(list)
     for label in labels:
@@ -210,7 +206,7 @@ def warnings(labels: list[Label], annotations: list[Annotation], data: bytes) ->
                 f"at {_where(p.box()[0])}"
             )
     # Lines through text, unless a later fill covers them.
-    segments, fills = _ink(data)
+    segments, fills = _ink(program) if labels else ([], [])
     lines = defaultdict(list)
     for k, (_, _, *segment) in enumerate(segments):
         for cell in _cells(segment):
@@ -250,7 +246,7 @@ def warnings(labels: list[Label], annotations: list[Annotation], data: bytes) ->
             named = list(dict.fromkeys(s for s in (p.section, q.section) if s))
             sections = f" in {' and '.join(named)}" if named else ""
             found.append(f"{kinds} cross{sections} at {where}")
-    if len(found) > SHOWN:
+    if not full and len(found) > SHOWN:
         found = [*found[:SHOWN], f"and {len(found) - SHOWN} more drawing warnings"]
     return [f"WARNING: {text}" for text in found]
 

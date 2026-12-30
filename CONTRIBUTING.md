@@ -33,3 +33,8 @@ uv run --no-sync pytest -m preview --basetemp=artifacts/pytest
   `HP2XX` to where hp2xx is.
 - **Skipped tests:** reference tests skip if their program is missing, and LEGO tests that need
   real parts skip without the LDraw library. CI has the programs, but not the library.
+
+## Performance
+
+Use the [drawing benchmarks and agent evaluation guide](docs/performance.md)
+to compare execution time, completion rates and drawing quality across workflows.

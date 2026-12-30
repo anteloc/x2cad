@@ -11,12 +11,12 @@ from bisect import bisect_left, bisect_right
 from contextlib import contextmanager
 from itertools import accumulate, pairwise
 
-from .errors import ConversionError, UnsupportedFeatureError
+from .errors import ConversionError
 from .geometry import UNITS_PER_MM, Trace
 
 LINE_COMMANDS = {"LT", "UL"}
 # Commands that restart a fixed pattern from its beginning (Table 22-11 of the manual).
-_RESTART = {"LT", "UL", "PW", "SP", "WU", "IN", "DF", "IP", "IR", "IW", "RO", "SC"}
+RESTART = {"LT", "UL", "PW", "SP", "WU", "IN", "DF", "IP", "IR", "IW", "RO", "SC"}
 DEFAULTS = {
     1: (0, 100),
     2: (50, 50),
@@ -32,8 +32,8 @@ _EPSILON = 1e-9
 
 def validate_line(name: str, values, offset: int) -> None:
     if name == "LT":
-        if values and values[0] == 99:
-            raise UnsupportedFeatureError(f"LT99 is unsupported (byte {offset})")
+        if list(values) == [99]:
+            return
         if len(values) > 3 or (values and (not values[0].is_integer() or abs(values[0]) > 8)):
             raise ConversionError(f"Invalid LT line type at byte {offset}")
         if len(values) > 1 and values[1] <= 0:
@@ -64,12 +64,14 @@ def dash(points, pattern, phase=0.0):
     total = sum(pattern)
     lengths = [0.0, *accumulate(math.dist(a, b) for a, b in pairwise(points))]
     length = lengths[-1]
+    if not math.isfinite(total) or total <= 0 or not math.isfinite(phase):
+        raise ConversionError("Invalid dash pattern length or offset")
     if length / total > 1_000_000:
         raise ConversionError("Line pattern too short. Increase the LT pattern length")
     starts = [0.0, *accumulate(pattern)]
     pieces = []
     base = -(phase % total)
-    while base <= length + _EPSILON:
+    for _ in range(math.ceil((length - base) / total) + 1):
         for j in range(0, len(pattern), 2):
             a, b = base + starts[j], base + starts[j + 1]
             # Skip dashes that only touch an end of the line; keep dots on it.
@@ -96,8 +98,25 @@ class LineTypes:
         self.length, self.relative = 4.0, True  # The default: 4% of the P1-P2 diagonal.
         self.residue = 0.0
 
-    def observe(self, name, values):
-        if name in _RESTART:
+        self.previous = None
+
+    def ends_stroke(self, name):
+        return name in {"IN", "SP", "PW", "LT", "UL"} or (self.kind is not None and name in RESTART)
+
+    def observe(self, name, values, position):
+        # LT temporarily selects solid. LT99 can resume at the same physical point.
+        if name == "LT" and not values:
+            if self.kind is not None:
+                self.previous = (self.kind, self.residue, position)
+                self.kind, self.residue = None, 0.0
+            return
+        if name == "LT" and values[0] == 99:
+            if self.kind is None and self.previous and math.dist(position, self.previous[2]) < 1e-8:
+                self.kind, self.residue, _ = self.previous
+                self.previous = None
+            return
+        if name in RESTART:
+            self.previous = None
             self.residue = 0.0
         if name in {"IN", "DF"}:
             self.__init__()

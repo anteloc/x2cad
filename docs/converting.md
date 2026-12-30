@@ -28,14 +28,16 @@ paths including `A`, `C`, `S`, `Q`, `T` and their relative forms. Groups and
 affine transforms are supported. A local `<use href="#id">` can repeat a shape,
 group or another instance. Embedded stylesheets and inline styles control
 paint and visibility. See the [compass example](../tests/fixtures/drawings/compass.svg) and
-[its plotted output](../artifacts/reuse/compass.png). Dashed strokes,
+[its plotted output](../artifacts/reuse/compass.png). Dashed strokes accept absolute dash lengths and offsets. Patterns restart on each subpath and follow its transform. Percentage dash lengths, `pathLength`,
 symbol viewports, SVG clipping paths and external references remain unsupported.
 
 ## HPGL input
 
 HPGL input accepts `IN`, `DF`, `SP`, `PA`, `PR`, `PU`, `PD`, comments (`CO`), circles (`CI`),
 center and three-point arcs (`AA`, `AR`, `AT`, `RT`), cubic Béziers (`BZ`, `BR`) and
-dashed line types (`LT`, `UL`).
+dashed line types (`LT`, `UL`). A parameterless `LT` switches to solid.
+`LT99` can resume the saved pattern at the same physical position if no
+intervening command has reset it.
 The [scaling and windowing guide](scaling.md) covers scaling points
 (`IP`, `IR`), user units (`SC`), clipping (`IW`) and page rotation (`RO`).
 `DF` restores absolute plotting, turns off scaling and clears the window.

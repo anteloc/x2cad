@@ -31,6 +31,7 @@ from . import drafting
 from ._vendor import ldraw2svg as ldraw
 from .checks import MIN_TEXT
 from .geometry import UNITS_PER_MM, Fill, Frame, Pen
+from .metrics import record_cache
 from .occlusion import cross, nearest, visible
 from .polygons import hatch as hatch_lines
 
@@ -575,7 +576,7 @@ class View(drafting.View):
         # The LDraw axis that a straight view shows across, down and away, or None.
         straight = (np.abs(self.matrix).max(1) == 1).all()
         self.axes = np.abs(self.matrix).argmax(1).tolist() if straight else None
-        self._scenes = {}
+        self._scenes = plot.__dict__.setdefault("_brick_scenes", {})
         self._drawn = None  # The scene drawn last, for numbers.
         self._filled = set()  # Parts drawn in color.
 
@@ -631,8 +632,11 @@ class View(drafting.View):
         if studs is None:  # A stud is 4 LDU high, and 12 wide.
             low = self.axes is not None and self.axes[1] == 1
             studs = self.length(4 if low else 12) >= CLEAR
-        key = (parts, studs, *cut.values())
+        key = (self.matrix.tobytes(), parts, studs, *cut.items())
+        record_cache("scene", key in self._scenes)
         if key not in self._scenes:
+            if len(self._scenes) >= 4:
+                del self._scenes[next(iter(self._scenes))]
             self._scenes[key] = _Scene(self.matrix, parts, studs, **cut)
         self._drawn = self._scenes[key]
         return self._drawn
@@ -646,7 +650,8 @@ class View(drafting.View):
         parts = _some(parts)
         among = parts if among is None else tuple(dict.fromkeys((*_some(among), *parts)))
         scene = self._scene(among, studs)
-        drawn = {i for i, part in enumerate(among) if part in set(parts)}
+        selected = set(parts)
+        drawn = {i for i, part in enumerate(among) if part in selected}
         if fill:
             self._fill(scene, drawn)
             self._filled.update(parts)
@@ -867,13 +872,12 @@ def fit(plot, area: Frame, parts, look="front", *, scale=None, **options) -> Vie
     """A view of the parts centered in an area of the sheet, at the largest usual scale that
     fits, or at a given `scale`, such as another view's."""
     view = View(plot, (0, 0), 1, look, **options)
-    points = []
+    low, high = np.full(2, np.inf), np.full(2, -np.inf)
     for part in _some(parts):
         shape = _shape(part.number, True)
         at = shape.triangles.reshape(-1, 3) @ np.array(part.matrix).T + part.at
-        points.append((at @ view.matrix.T)[:, :2])
-    points = np.concatenate(points)
-    low, high = points.min(0), points.max(0)
+        xy = (at @ view.matrix.T)[:, :2]
+        low, high = np.minimum(low, xy.min(0)), np.maximum(high, xy.max(0))
     width, height = (high - low) * LDU
     for view.scale in SCALES if scale is None else (scale,):
         if width * view.scale <= area.width + 1e-6 and height * view.scale <= area.height + 1e-6:
@@ -885,6 +889,24 @@ def fit(plot, area: Frame, parts, look="front", *, scale=None, **options) -> Vie
         f"The view is {width * view.scale:.1f} x {height * view.scale:.1f} mm at {view.ratio}, "
         f"which does not fit in {area.width:g} x {area.height:g} mm"
     )
+
+
+def layout(plot, area: Frame, parts, looks=("front", "top"), *, gap=10, scale=None, **options):
+    """Fit a row of views of the same build at a common scale."""
+    parts = _some(parts)
+    frames = drafting.cells(area, len(looks), 1, gap=gap)
+    views = [
+        fit(plot, frame, parts, look, scale=scale, **options) for frame, look in zip(frames, looks)
+    ]
+    common = min(view.scale for view in views)
+    for frame, view in zip(frames, views):
+        if view.scale != common:
+            center = (frame.x + frame.width / 2, frame.y + frame.height / 2)
+            view.origin = tuple(
+                c + (o - c) * common / view.scale for c, o in zip(center, view.origin)
+            )
+            view.scale = common
+    return views
 
 
 # Lists and checks

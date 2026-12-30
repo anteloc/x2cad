@@ -118,7 +118,8 @@ def _ring(wire, look, drawing_view: View) -> tuple:
         if points and (points[-1] - run[-1]).length < (points[-1] - run[0]).length:
             run.reverse()
         points += run if not points else run[1:]
-    return tuple(drawing_view(project(p, look)) for p in points)
+    _, up, right = _look(look)
+    return tuple(drawing_view(p.dot(right), p.dot(up)) for p in points)
 
 
 def section(drawing_view: View, parts, look="front", at: float = 0, *, spacing=1.5, hidden=False):

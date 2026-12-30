@@ -587,3 +587,92 @@ def title_block(
     plot.pen(thick)
     plot.rect((x0, y0), (width, height))
     return Frame(x0, y0, width, height)
+
+
+def array(origin, columns, rows, pitch):
+    """Points in row order, starting at the bottom left, in the caller's units."""
+    if columns < 1 or rows < 1:
+        raise ConversionError("An array needs positive row and column counts")
+    for row in range(rows):
+        for col in range(columns):
+            yield origin[0] + col * pitch[0], origin[1] + row * pitch[1]
+
+
+def cells(area: Frame, columns: int, rows: int, *, gap=10) -> list[Frame]:
+    """Split a sheet area into equal frames in reading order."""
+    if min(columns, rows) < 1 or gap < 0:
+        raise ConversionError("Give positive rows and columns and a nonnegative gap")
+    w = (area.width - (columns - 1) * gap) / columns
+    h = (area.height - (rows - 1) * gap) / rows
+    if min(w, h) <= 0:
+        raise ConversionError("The gap leaves no space for views")
+    top = area.y + area.height - h
+    return [Frame(x, y, w, h) for x, y in array((area.x, top), columns, rows, (w + gap, -h - gap))]
+
+
+def fit(plot, area: Frame, bounds, *, scale=None, **options) -> View:
+    """Center (left, bottom, right, top) model bounds in a sheet frame at a usual scale."""
+    x0, y0, x1, y1 = bounds
+    if x1 < x0 or y1 < y0 or (x1 == x0 and y1 == y0):
+        raise ConversionError("Give ordered model bounds with a nonzero span")
+    if scale is None:
+        room = min(
+            size / span for size, span in ((area.width, x1 - x0), (area.height, y1 - y0)) if span
+        )
+        if not math.isfinite(room) or room <= 0:
+            raise ConversionError("A view needs a positive drawing area")
+        step = 10.0 ** math.floor(math.log10(room))
+        scale = max(s * step for s in (0.5, 1, 2, 2.5, 5) if s * step <= room + 1e-12)
+    if (x1 - x0) * scale > area.width + 1e-6 or (y1 - y0) * scale > area.height + 1e-6:
+        raise ConversionError("The view does not fit at this scale")
+    center = (
+        area.x + (area.width - (x0 + x1) * scale) / 2,
+        area.y + (area.height - (y0 + y1) * scale) / 2,
+    )
+    return View(plot, center, scale, **options)
+
+
+def label(plot, area: Frame, text: str, *, size=3.5):
+    """Center a one-line label in a sheet frame, shrinking it to fit."""
+    if not text or min(area.width, area.height, size) <= 0:
+        raise ConversionError("A label needs text, a positive size and a positive frame")
+    height = min(size, area.height, area.width / _width(text, 1))
+    plot.text(
+        (area.x + area.width / 2, area.y + area.height / 2), text, size=height, anchor="center"
+    )
+
+
+@dataclass(frozen=True)
+class SheetSet:
+    """A consistent page, scale and title block for a set of named drawings."""
+
+    project: str
+    titles: tuple[str, ...]
+    page: tuple[float, float] = (420, 297)
+    scale: float = 1
+
+    def new(self, number: int):
+        """Return a Plot and the free Frame above its title block, numbered from one."""
+        if not 1 <= number <= len(self.titles):
+            raise ConversionError("Sheet number outside the set")
+        plot = Plot(*self.page)
+        pens(plot)
+        plot.comment("Sheet", id="sheet")
+        frame = sheet(plot).frame
+        block = title_block(
+            plot,
+            frame,
+            self.project,
+            {
+                "SHEET": f"{number} OF {len(self.titles)}",
+                "SCALE": View(plot, (0, 0), self.scale).ratio,
+                "UNITS": "mm",
+            },
+            subtitle=self.titles[number - 1],
+        )
+        return plot, Frame(
+            frame.x + 5,
+            frame.y + block.height + 5,
+            frame.width - 10,
+            frame.height - block.height - 10,
+        )

@@ -28,6 +28,7 @@ INITIAL = {
     "stroke-linejoin": "miter",
     "stroke-miterlimit": "4",
     "stroke-dasharray": "none",
+    "stroke-dashoffset": "0",
 }
 _NON_INHERITED = {"display", "opacity"}
 _STROKE_KEYWORDS = {

@@ -275,14 +275,15 @@ def test_nonstandard_width_is_reported_once_and_rounded():
     assert [e.dxf.lineweight for e in doc.modelspace()] == [50, 50]
 
 
-def test_transparent_and_patterned_strokes_rejected():
+def test_transparent_and_complex_strokes_rejected():
     doc = ezdxf.new(units=4, setup=True)
     line = doc.modelspace().add_line((1, 2), (10, 20))
     line.transparency = 0.4
     with pytest.raises(UnsupportedFeatureError, match="transparency"):
         dxf_to_hpgl(encode(doc))
     line.transparency = 0
-    line.dxf.linetype = "DASHED"
+    doc.linetypes.add("GAS", pattern='A,.5,-.2,["GAS",STANDARD,S=.1],-.2', length=0.9)
+    line.dxf.linetype = "GAS"
     with pytest.raises(UnsupportedFeatureError, match="linetype"):
         dxf_to_hpgl(encode(doc))
 
@@ -455,3 +456,32 @@ def test_reserved_colors_exhausted_dxf_diagnostic():
         doc.modelspace().add_line((i, 1), (i, 2)).rgb = (0, 1, i)
     with pytest.raises(UnsupportedFeatureError, match="255 plotter pens"):
         dxf_to_hpgl(encode(doc))
+
+
+def test_simple_dashes_use_entity_and_document_scale():
+    doc = ezdxf.new(units=4)
+    doc.linetypes.add("DASHED", pattern=[3, 2, -1])
+    doc.header["$LTSCALE"] = 2
+    doc.modelspace().add_line((0, 0), (30, 0), dxfattribs={"linetype": "DASHED", "ltscale": 2})
+    items = read_hpgl(dxf_to_hpgl(encode(doc))).items
+    assert [i.points for i in items] == [((0, 0), (8, 0)), ((12, 0), (20, 0)), ((24, 0), (30, 0))]
+
+
+@pytest.mark.parametrize("kind", ["solid", "trace"])
+def test_nonplanar_fills_are_rejected(kind):
+    doc = ezdxf.new(units=4)
+    getattr(doc.modelspace(), f"add_{kind}")([(0, 0, 0), (10, 0, 1), (10, 10, 0)])
+    with pytest.raises(UnsupportedFeatureError, match="varying elevation"):
+        dxf_to_hpgl(encode(doc))
+
+
+@pytest.mark.parametrize("flag,second", [(0, 4), (128, 6)])
+def test_polyline_linetype_restart(flag, second):
+    from x2cad.dxf import read_dxf
+
+    doc = ezdxf.new(units=4)
+    doc.linetypes.add("DASHED", pattern=[6, 3, -3])
+    doc.modelspace().add_lwpolyline(
+        [(0, 0), (4, 0), (10, 0)], dxfattribs={"flags": flag, "linetype": "DASHED"}
+    )
+    assert read_dxf(encode(doc)).items[1].points[0] == (second, 0)

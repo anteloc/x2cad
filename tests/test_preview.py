@@ -441,3 +441,16 @@ def test_rounded_rect_preview_four_corners_share_the_same_radius():
     ]:
         ink = [i for i in range(90, 135) if image.getpixel((cx + dx * i, cy + dy * i))[0] < 128]
         assert (min(ink) + max(ink)) / 2 == pytest.approx(113.14, abs=1)
+
+
+def test_outer_svg_transform_applies_after_viewbox():
+    svg = svg_document(
+        '<rect x="10" y="2" width="3" height="3" fill="black" stroke="none"/>'
+    ).replace("<svg ", '<svg transform="translate(10 0)" ')
+    for data in (
+        render_svg(svg, dpi=254),
+        render_hpgl(svg_to_hpgl(svg), dpi=254, page_size_mm=(20, 10)),
+    ):
+        with Image.open(BytesIO(data)) as image:
+            assert image.getpixel((135, 35)) == (0, 0, 0)
+            assert image.getpixel((115, 35)) == (255, 255, 255)

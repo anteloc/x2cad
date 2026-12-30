@@ -11,8 +11,8 @@ from tinycss2.color3 import parse_color
 from .checks import Annotation, Label, warnings
 from .errors import ConversionError
 from .geometry import PEN_WIDTH_MM, UNITS_PER_MM, page_size
-from .hpgl import ENCODING, _pairs, commands, read_hpgl
-from .sections import check_id, implicit_id
+from .hpgl import ENCODING, _pairs
+from .sections import Program, check_id, implicit_id
 
 # Label origins (LO) by position of the anchor point on the text.
 ANCHORS = {
@@ -130,6 +130,7 @@ class Plot:
         self._annotations: list[Annotation] = []
         self._notes: list[str] = []  # From drawing modules, for the summary.
         self._warnings: list[str] = []
+        self._compiled = None
         self._overlays = {}  # Lay the drawing over the photos that it traces, for `draw`.
 
     def comment(self, text: str, *, id: str | None = None) -> None:
@@ -338,23 +339,27 @@ class Plot:
             + (outline_command if outline else "")
         )
 
-    def hpgl(self) -> bytes:
-        """Return the validated HP-GL/2 program."""
+    def _compile(self):
         palette = 1 << self._max_pen.bit_length()
         header = f"IN;{f'NP{palette};' if palette > 2 else ''}SP1;PA;"
         data = (header + "".join(self._body) + "PU;SP0;\n").encode(ENCODING)
-        read_hpgl(data)  # Raise ConversionError now rather than in a renderer or plotter.
-        return data
+        if self._compiled is None or self._compiled[0] != data:
+            program = Program.read(data)
+            self._compiled = data, program, program.drawing().ink_frame()
+        return self._compiled
 
-    def summary(self) -> str:
+    def hpgl(self) -> bytes:
+        """Return the validated HP-GL/2 program."""
+        return self._compile()[0]
+
+    def summary(self, *, full=False) -> str:
         """Describe the program and warn about ink outside the page."""
-        data = self.hpgl()
-        ink = read_hpgl(data).ink_frame()  # Without a page, so nothing is clipped.
+        data, program, ink = self._compile()
         width, height = self.page
         right, top = ink.x + ink.width, ink.y + ink.height
         bounds = f"x {ink.x:.1f}–{right:.1f}, y {ink.y:.1f}–{top:.1f}"
         lines = [
-            f"{len(commands(data))} commands, {len(data)} bytes",
+            f"{len(program.tokens)} commands, {len(data)} bytes",
             f"page {width:g} × {height:g} mm; ink {bounds} mm",
         ]
         for edge, overflow in (
@@ -367,5 +372,5 @@ class Plot:
                 lines.append(f"WARNING: ink extends {overflow:.1f} mm past the {edge} edge")
         lines += self._notes
         lines += [f"WARNING: {text}" for text in dict.fromkeys(self._warnings)]
-        lines += warnings(self._labels, self._annotations, data)
+        lines += warnings(self._labels, self._annotations, program, full=full)
         return "\n".join(lines)

@@ -8,12 +8,12 @@ moves and edits of the commands. Only an explicit id also survives a new title.
 import difflib
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .coordinates import CONFIGURATION
 from .errors import ConversionError
 from .geometry import Frame
-from .hpgl import ENCODING, commands, interpret
+from .hpgl import ENCODING, commands, interpret_commands
 from .labels import LABEL_COMMANDS
 from .linetypes import LINE_COMMANDS
 from .pens import PEN_COMMANDS
@@ -30,7 +30,7 @@ _STATE = (
     | (LABEL_COMMANDS - {"LB", "CP"})
     | {"IN", "DF", "DT", "FT"}
 )
-_SILENT = _STATE | {"CO", "PA", "PR", "PU"}  # Commands that never put ink on paper.
+_SILENT = _STATE | {"CO", "PU"}  # Commands that never put ink on paper.
 
 
 def check_id(value: str) -> str:
@@ -59,12 +59,14 @@ def _ids(comments) -> list[str]:
     if repeated := [key for key, count in Counter(explicit).items() if count > 1]:
         raise ConversionError(f"Section id {repeated[0]!r} is used more than once")
     taken, ids = set(explicit), []
+    suffixes = {}
     for title, key in comments:
         if key is None:
             base = key = implicit_id(title)
-            n = 2
+            n = suffixes.get(base, 2)
             while key in taken:  # Raw files may repeat a title; the DSL refuses to.
                 key, n = f"{base}-{n}", n + 1
+            suffixes[base] = n
             taken.add(key)
         ids.append(key)
     return ids
@@ -99,6 +101,9 @@ class Program:
     sections: tuple[Section, ...]
     state: str  # The state commands of the preamble.
 
+    tokens: tuple = field(repr=False, compare=False)
+    _cache: dict = field(default_factory=dict, repr=False, compare=False)
+
     @classmethod
     def read(cls, data: bytes) -> "Program":
         tokens = commands(data)
@@ -107,10 +112,13 @@ class Program:
         heads = [i for i, t in enumerate(tokens) if t.name == "CO"]
         comments = [split_comment(tokens[i].text) for i in heads]
         sections = []
+        line, last = 1, 0
         for first, after, (title, explicit), key in zip(
             heads, heads[1:] + [len(tokens)], comments, _ids(comments)
         ):
             start = tokens[first].offset
+            line += text.count("\n", last, start)
+            last = start
             body = list(zip(tokens[first + 1 : after], ends[first + 1 : after]))
             co = text[start : ends[first]].rstrip() + "\n"
             sections.append(
@@ -118,15 +126,18 @@ class Program:
                     id=key,
                     title=title,
                     text=text[start : ends[after - 1]],
-                    line=text.count("\n", 0, start) + 1,
+                    line=line,
                     explicit=explicit is not None,
                     stub=co + _state(text, body),
-                    draws=any(t.name not in _SILENT for t, _ in body),
+                    draws=any(
+                        t.name not in _SILENT and (t.name not in {"PA", "PR"} or t.values)
+                        for t, _ in body
+                    ),
                 )
             )
         head = heads[0] if heads else len(tokens)
         preamble = text[: tokens[head].offset] if heads else text
-        return cls(preamble, tuple(sections), _state(text, zip(tokens[:head], ends)))
+        return cls(preamble, tuple(sections), _state(text, zip(tokens[:head], ends)), tuple(tokens))
 
     def hpgl(self) -> bytes:
         return (self.preamble + "".join(s.text for s in self.sections)).encode(ENCODING)
@@ -154,17 +165,34 @@ class Program:
         texts = [s.text if s.id in keep else s.stub for s in self.sections]
         return Program.read((self.state + "".join(texts)).encode(ENCODING))
 
+    def _groups(self, page):
+        if page not in self._cache:
+            ends = []
+            drawing = interpret_commands(self.tokens, page, ends)
+            ends.append(len(drawing.items))
+            groups = {}
+            start = 0
+            for key, end in zip([None, *(s.id for s in self.sections)], ends, strict=True):
+                groups[key] = drawing.items[start:end]
+                start = end
+            self._cache.clear()  # Retain only the most recent page.
+            self._cache[page] = groups
+        return self._cache[page]
+
     def items(self, section: Section, page: Frame | None = None) -> list:
-        """What the section draws, in the state the rest of the program leaves for it."""
-        return interpret(self.isolate([section]).hpgl(), page).items
+        """Ink attributed to this section, including moves that depend on earlier ones."""
+        return self._groups(page)[section.id].copy()
 
     def drawn(self, page: Frame | None = None) -> list[tuple]:
-        """Everything that the program draws, in order, as (section id, item).
+        """Items in paint order. The preamble has no section id."""
+        return [(key, item) for key, group in self._groups(page).items() for item in group]
 
-        The id is None for what comes before the first section.
-        """
-        items = [(None, item) for item in interpret(self.preamble.encode(ENCODING), page).items]
-        return items + [(s.id, item) for s in self.sections for item in self.items(s, page)]
+    def drawing(self, page=None):
+        from .geometry import Drawing
+
+        return Drawing(
+            [item for group in self._groups(page).values() for item in group], page
+        ).require_ink()
 
     def replace(self, part: "Program") -> "Program":
         """Apply the sections of `part` that were edited, matched by id. Ignore its preamble."""
@@ -211,7 +239,7 @@ def diff(old: Program, new: Program, page: Frame | None = None) -> list[tuple[st
     # State only flows forward, so the sections before the first difference draw as before.
     pairs = enumerate(zip(new.sections, old.sections))
     same = next((i for i, (a, b) in pairs if (a.id, a.text) != (b.id, b.text)), len(new.sections))
-    if old.state != new.state:
+    if old.preamble != new.preamble:
         same = 0
     result = []
     for i, section in enumerate(new.sections):

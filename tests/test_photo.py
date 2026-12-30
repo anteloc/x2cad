@@ -208,7 +208,9 @@ def test_the_overlay_shows_the_plotted_lines_on_the_photo(tmp_path, photo):
 
 
 def test_draw_writes_the_overlay_next_to_the_other_previews(tmp_path, sam, monkeypatch, capsys):
-    monkeypatch.setattr(cli, "render_hpgl", lambda *_, **__: b"")  # It needs the preview extra.
+    monkeypatch.setattr(
+        cli, "sheet_previews", lambda *_, **__: (b"", b"")
+    )  # It needs the preview extra.
     save(tmp_path / "house.png", DOOR)
     script = tmp_path / "door.py"
     script.write_text(
@@ -475,7 +477,8 @@ def test_drawing_again_does_not_need_the_model(tmp_path, monkeypatch):
         p._sam.cache_clear()
 
 
-def test_sam_finds_known_outlines(tmp_path):
+def test_sam_finds_known_outlines(tmp_path, monkeypatch):
+    monkeypatch.setattr(p, "CACHE", tmp_path / "cache")
     pytest.importorskip("torch")
     pytest.importorskip("transformers")
     from huggingface_hub import try_to_load_from_cache
@@ -497,3 +500,17 @@ def test_sam_finds_known_outlines(tmp_path):
         true = shapely.transform(shape, lambda xy: np.column_stack(photo.at(*xy.T)))
         assert found.intersection(true).area / found.union(true).area > 0.97
     assert not any(part.problems for part in photo._parts.values())
+    from x2cad.metrics import measure_caches
+
+    with measure_caches() as counts:
+        for i in range(2):
+            corrected = photo.trace(
+                f"revised-{i}",
+                (left - 6, top - 5, right + 5, bottom + 6),
+                include=[(300, 400)],
+                refine=True,
+                candidates=True,
+            )
+            assert corrected.intersection(true).area / corrected.union(true).area > 0.95
+    assert counts["features_hits"] == 1
+    assert counts["masks_hits"] == 1

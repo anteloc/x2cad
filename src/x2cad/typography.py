@@ -100,6 +100,7 @@ class OutlinePen(BasePen):
     _endPath = _closePath
 
 
+@lru_cache(maxsize=256)
 def label_glyphs(text, origin, baseline, vertical, advance, slant):
     """Fit Roboto glyph advances to fixed HP-GL/2 cells and scale cap height."""
     font, glyphs, _ = face()

@@ -1,10 +1,9 @@
 # Adding a tool to this skill
 
-Tools are subcommands of [scripts/skilltree.py](../scripts/skilltree.py), a
-plain Python script: `python3 <skill-dir>/scripts/skilltree.py <command>`
-works with no install step, because [scripts/bootstrap.py](../scripts/bootstrap.py)
-installs [scripts/requirements.txt](../scripts/requirements.txt) into a private
-virtualenv on first run. Keep it that way: no packaging, no entry points, no
+Tools are subcommands of `scripts/skilltree.py`, a plain Python script:
+`python3 <skill-dir>/scripts/skilltree.py <command>` works with no install
+step, because `scripts/bootstrap.py` installs `scripts/requirements.txt` into
+a private virtualenv on first run. Keep it that way: no packaging, no entry points, no
 tool beyond Python.
 
 ## Checklist

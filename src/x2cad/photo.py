@@ -8,13 +8,17 @@ The model runs on this computer, and downloads once, on the first trace. Needs t
 
 import math
 import os
+from collections import OrderedDict
 from dataclasses import dataclass
 from functools import lru_cache, partial
+from hashlib import sha256
 from io import BytesIO
 from itertools import pairwise
 from pathlib import Path
 
+from ._photo_cache import cached
 from .errors import ConversionError, install_hint
+from .metrics import record_cache
 
 try:
     import numpy as np
@@ -74,33 +78,77 @@ def _model():
     return processor, Sam2Model.from_pretrained(MODEL, revision=REVISION).to(device).eval()
 
 
-def _segment(image, box, points, labels, revision):
-    """Score each cell of an image, above 0 in the part, and rate the fit, up to 1."""
+# Keep at most eight recent crops (16 MiB per feature pyramid for SAM 2.1 small).
+_features = OrderedDict()
+
+
+def _segment(image, box, points, labels, revision, *, refine=False, candidates=False):
+    """Decode a new prompt on a previously encoded crop whenever possible."""
     processor, model = _model()
     import torch
 
-    prompts = {"input_boxes": [[box]]}
-    if points:
-        prompts |= {"input_points": [[points]], "input_labels": [[labels]]}
-    image = Image.fromarray(image)
-    inputs = processor(images=image, return_tensors="pt", **prompts).to(model.device)
+    def encode():
+        inputs = processor(images=Image.fromarray(image), return_tensors="pt").to(model.device)
+        return tuple(v.cpu().numpy() for v in model.get_image_embeddings(inputs.pixel_values))
+
+    key = (CACHE, revision, sha256(image).digest())
     with torch.inference_mode():
-        found = model(**inputs, multimask_output=False)
-    return found.pred_masks[0, 0, 0].float().cpu().numpy(), found.iou_scores.item()
+        if key not in _features:
+            arrays = cached(CACHE, "features", key, encode, budget="160M")
+            _features[key] = [torch.from_numpy(a).to(model.device) for a in arrays]
+            if len(_features) > 8:
+                _features.popitem(last=False)
+        else:
+            record_cache("features", True)
+            _features.move_to_end(key)
+        prompts = {"input_boxes": [[box]]}
+
+        def predict(previous=None):
+            inputs = processor(
+                original_sizes=[list(image.shape[:2])], return_tensors="pt", **prompts
+            ).to(model.device)
+            return model(
+                **inputs,
+                image_embeddings=_features[key],
+                input_masks=previous,
+                multimask_output=candidates,
+            )
+
+        previous = None
+        if refine and points:
+            initial = predict()
+            previous = initial.pred_masks[:, :, initial.iou_scores.argmax().item()]
+        if points:
+            prompts |= {"input_points": [[points]], "input_labels": [[labels]]}
+        found = predict(previous)
+        best = found.iou_scores.argmax().item()
+        return found.pred_masks[0, 0, best].float().cpu().numpy(), found.iou_scores[
+            0, 0, best
+        ].item()
 
 
 @lru_cache(maxsize=1)
 def _sam():
-    """`_segment`, with its answers kept on disk, so that drawing again does not need SAM."""
+    """Exact hits skip loading torch and the model, even in a new process."""
+    from importlib.metadata import version
+
     try:
-        from joblib import Memory
-    except ImportError as exc:  # pragma: no cover - exercised only without the extra
-        raise ImportError(install_hint("photo")) from exc
-    memory = Memory(CACHE, verbose=0)
-    memory.reduce_size(bytes_limit="200M")
-    stored = memory.cache(_segment)
-    # As an array, whose pixels alone tell images apart.
-    return lambda image, *prompts: stored(np.asarray(image), *prompts, REVISION)
+        revision = (MODEL, REVISION, version("transformers"), version("torch"))
+    except ImportError:
+        revision = (MODEL, REVISION)
+
+    def run(image, box, points, labels, **options):
+        pixels = np.asarray(image)
+        key = (sha256(pixels).digest(), box, points, labels, revision, options)
+        return cached(
+            CACHE,
+            "masks",
+            key,
+            lambda: _segment(pixels, box, points, labels, revision, **options),
+            budget="200M",
+        )
+
+    return run
 
 
 def _areas(x, y, scores) -> list:
@@ -163,9 +211,16 @@ def _smooth(points, cell: float):
 def _once(shape, drawn, near: float):
     """The lines of a shape, without those that run along lines already drawn."""
     lines = shapely.boundary(shape) if "Polygon" in shape.geom_type else shape
+    if lines.length <= 4 * near or not shapely.dwithin(lines, drawn, near):
+        return shape
     double = []
+    nearby = None
     for run in _merged(shapely.intersection(lines, shapely.buffer(drawn, 2 * near))):
-        for start, end in _close(run, drawn, near):
+        if run.length <= 4 * near:
+            continue
+        if nearby is None:
+            nearby = shapely.buffer(drawn, near)
+        for start, end in _close(run, nearby, near):
             if end - start > 4 * near:  # Shorter ones only cross or end there.
                 # Let the lines that stay come as close as they get.
                 reach = np.linspace(0, min(6 * near, (end - start) / 2), 30)
@@ -187,10 +242,10 @@ def _once(shape, drawn, near: float):
     return shapely.MultiLineString(kept)
 
 
-def _close(run, drawn, near: float) -> list:
+def _close(run, nearby, near: float) -> list:
     """From where to where a line is near those drawn. Short gaps, where it wobbles, count too."""
     found = []
-    for part in _merged(shapely.intersection(run, shapely.buffer(drawn, near))):
+    for part in _merged(shapely.intersection(run, nearby)):
         ends = [run.project(shapely.Point(part.coords[i])) for i in (0, -1)]
         found.append((min(ends), max(ends)) if part.length < run.length - 1e-6 else (0, run.length))
     joined = []
@@ -248,6 +303,7 @@ class Photo:
         if not math.isfinite(mm_per_px) or mm_per_px <= 0:
             raise ConversionError("mm_per_px must be a positive number")
         with Image.open(path) as image:  # Phones store photos sideways, with a note to turn them.
+            self._exif = image.getexif().get_ifd(IFD.Exif)
             self._lenses = _lenses(image)
             self.image = ImageOps.exif_transpose(image).convert("RGB")
         self.mm_per_px = mm_per_px
@@ -274,10 +330,18 @@ class Photo:
         if (ends is None) != (size is None):
             raise ConversionError("Give both ends and size, or none of them")
         car = Car(*ends, *size) if ends else None
-        solution = solve(marks, self.image.size, car)
+
+        def calibrated(lens=None):
+            # The solver uses mark order when packing its arrays.
+            key = (tuple(marks.items()), self.image.size, car, lens)
+            return cached(
+                CACHE, "calibration", key, lambda: solve(marks, self.image.size, car, lens)
+            )
+
+        solution = calibrated()
         lens = min(self._lenses, key=lambda known: self._zoom(solution, known), default=None)
         if lens and (solution.unsure or self._zoom(solution, lens) < LENS):
-            solution = solve(marks, self.image.size, car, lens)
+            solution = calibrated(lens)
         self._camera = solution.camera
         self._marks = {name: (pixel, solution.found[name]) for name, (pixel, _) in marks.items()}
         found = {name: position[:2] for name, position in solution.found.items()}
@@ -345,7 +409,7 @@ class Photo:
         width, height = self.image.size
         return max(0, x - reach), max(0, y - reach), min(width, x + reach), min(height, y + reach)
 
-    def _segment(self, name: str, box, include, exclude):
+    def _segment(self, name: str, box, include, exclude, *, refine=False, candidates=False):
         """The areas that SAM finds in a box, in pixels, the sides of its cells, and problems."""
         left, top, right, bottom = box = _box(box, self.image.size)
         side = max(right - left, bottom - top)
@@ -362,6 +426,7 @@ class Photo:
             seen(left, top) + seen(right, bottom),
             [seen(x, y) for x, y in points],
             [1] * len(include) + [0] * len(exclude),
+            **({"refine": refine, "candidates": candidates} if refine or candidates else {}),
         )
         rows, columns = scores.shape
         width, height = (x1 - x0) / columns, (y1 - y0) / rows  # Of a cell, in pixels.
@@ -409,16 +474,31 @@ class Photo:
         if check_id(id) in self._parts:
             raise ConversionError(f"Part {id!r} is already traced")
 
-    def trace(self, id: str, box, *, include=(), exclude=(), depth=None, keep=None, title=None):
+    def trace(
+        self,
+        id: str,
+        box,
+        *,
+        include=(),
+        exclude=(),
+        depth=None,
+        keep=None,
+        title=None,
+        refine=False,
+        candidates=False,
+    ):
         """Trace what the box (left, top, right, bottom) encloses, and return its shape.
 
         `include` and `exclude` are pixels (x, y) that are part of it, or not, to correct SAM.
+        With `refine`, corrective points update the box mask. With `candidates`, pick the best of three.
         In a calibrated photo, `depth` is how far the part lies behind the nearest side, or "edge"
         for the edge of a car as seen from the side, which lies deeper than its side.
         `keep` is a box, to draw only the lines in it. Let its other sides be those of the photo.
         """
         self._check_new(id)
-        shape, sides, problems = self._segment(id, box, include, exclude)
+        shape, sides, problems = self._segment(
+            id, box, include, exclude, refine=refine, candidates=candidates
+        )
         cell = min(sides)
         if self._camera is None:
             shape = shapely.simplify(shape, cell / 4)  # Finer detail is noise.
@@ -469,7 +549,12 @@ class Photo:
         x0, y0, x1, y1 = map(float, self._bounds())
         width, height = plot.page
         if scale is None:
-            scale = min((width - 2 * margin) / (x1 - x0), (height - 2 * margin) / (y1 - y0))
+            if not 0 <= margin < min(width, height) / 2:
+                raise ConversionError("Margin must leave room for the drawing")
+            spans = [(width, x1 - x0), (height, y1 - y0)]
+            if not any(span > 0 for _, span in spans):
+                raise ConversionError("Cannot fit a part with no length")
+            scale = min((side - 2 * margin) / span for side, span in spans if span > 0)
         middle = (width - scale * (x0 + x1)) / 2, (height - scale * (y0 + y1)) / 2
         return View(plot, middle, scale)
 
@@ -522,12 +607,12 @@ class Photo:
         off = self._positions(pixels, None) - self._positions(pixels, "edge")
         return np.linalg.norm(off, axis=1).max(initial=0)
 
-    def _overlay(self, view: View, hpgl: bytes, crop=None) -> bytes:
+    def _overlay(self, view: View, hpgl: bytes | Program, crop=None, *, draft=False) -> bytes:
         """The plotted lines and the ids of the parts over the photo, to check them."""
         if crop is None:
             box = shapely.total_bounds([part.traced for part in self._parts.values()])
             crop = self._around(box, 0.6 * max(box[2] - box[0], box[3] - box[1]))
-        image, place = _gridded(self.image, _box(crop, self.image.size))
+        image, place = _gridded(self.image, _box(crop, self.image.size), draft=draft)
         lined = image.copy()
         ink = ImageDraw.Draw(lined)
 
@@ -536,7 +621,8 @@ class Photo:
                 *self._pixel(*((v - o) / view.length(1) for v, o in zip((x, y), view.origin)))
             )
 
-        for id, item in Program.read(hpgl).drawn():
+        program = hpgl if isinstance(hpgl, Program) else Program.read(hpgl)
+        for id, item in program.drawn():
             if self._camera and id in self._parts:
                 continue  # Its depth is not that of the sheet.
             for points in item.contours if isinstance(item, Fill) else [item.points]:
@@ -588,20 +674,20 @@ def _box(box, size) -> tuple[float, float, float, float]:
 
 def _png(image) -> bytes:
     output = BytesIO()
-    image.save(output, "PNG")
+    image.save(output, "PNG", compress_level=1)
     return output.getvalue()
 
 
-def _gridded(photo, box):
+def _gridded(photo, box, *, draft=False):
     """The part of the photo in the box, enlarged under a grid labeled in photo pixels.
 
     Also return the function that places a photo pixel on that image.
     """
     x0, y0, x1, y1 = box
-    zoom = (VIEW_PX - 2 * MARGIN_PX) / max(x1 - x0, y1 - y0)
+    zoom = ((900 if draft else VIEW_PX) - 2 * MARGIN_PX) / max(x1 - x0, y1 - y0)
     size = max(1, round((x1 - x0) * zoom)), max(1, round((y1 - y0) * zoom))
-    lines = Image.new("RGBA", size)
-    draw = ImageDraw.Draw(lines)
+    shown = photo.resize(size, Image.Resampling.BICUBIC, box=box)
+    draw = ImageDraw.Draw(shown, "RGBA")
     image = Image.new("RGB", tuple(side + 2 * MARGIN_PX for side in size), "white")
     labels = ImageDraw.Draw(image)
 
@@ -620,8 +706,7 @@ def _gridded(photo, box):
         draw.line([(0, y - MARGIN_PX), (size[0], y - MARGIN_PX)], fill=(255, 255, 255, 110))
         for x, anchor in ((MARGIN_PX - 6, "rm"), (MARGIN_PX + size[0] + 6, "lm")):
             labels.text((x, y), f"{v * step:g}", anchor=anchor, fill="black", font_size=14)
-    shown = photo.resize(size, Image.Resampling.BICUBIC, box=box).convert("RGBA")
-    image.paste(Image.alpha_composite(shown, lines).convert("RGB"), (MARGIN_PX, MARGIN_PX))
+    image.paste(shown, (MARGIN_PX, MARGIN_PX))
     return image, place
 
 

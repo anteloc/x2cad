@@ -250,3 +250,19 @@ def test_draw_writes_a_check_picture_per_photo(photos, tmp_path, capsys):
     with pytest.raises(SystemExit):
         main(["draw", str(script), "--photo-crop", "500", "500", "2500", "1800"])
     assert "--photo, one of" in capsys.readouterr().err
+
+
+def test_line_matches_are_reused_until_pixels_change(car, monkeypatch, tmp_path):
+    pytest.importorskip("joblib")
+    from x2cad.metrics import measure_caches
+
+    monkeypatch.setattr(s, "CACHE", tmp_path)
+    door = [(1000, 800, 400), (1100, 800, 700), (1200, 800, 1000)]
+    pixels = {name: seen(name, door) for name in ("side", "front")}
+    with measure_caches() as counts:
+        original = car.line("door", **pixels)
+        np.testing.assert_array_equal(original, car.line("copy", **pixels))
+        x, y = pixels["side"][1]
+        pixels["side"][1] = (x + 1, y)
+        car.line("edit", **pixels)
+    assert counts == {"match_hits": 1, "match_misses": 2}

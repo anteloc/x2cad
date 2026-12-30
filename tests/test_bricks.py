@@ -632,3 +632,20 @@ def test_visible_lines_match_ldraw2svg(look):
         shadow = shapely.union_all(shadow[shapely.area(shadow) > 1e-3])
         extra = ours.difference(theirs.buffer(0.15))
         assert extra.difference(shadow.boundary.buffer(0.15)).length < 0.5, number
+
+
+def test_scenes_share_only_matching_projections(library):
+    from x2cad.metrics import measure_caches
+
+    plot = sheet()
+    parts = [b.part("3001", (0, -24, 0), "red")]
+    front, top = b.layout(plot, Frame(20, 25, 250, 140), parts)
+    assert front.scale == top.scale
+    with measure_caches() as counts:
+        front.draw(parts, studs=True)
+        other = b.View(plot, (50, 150))
+        other.draw(parts, studs=True)
+        assert front._drawn is other._drawn
+        top.draw(parts, studs=True)
+        other.draw(parts, studs=False)
+    assert counts == {"scene_hits": 1, "scene_misses": 3}

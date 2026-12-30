@@ -39,6 +39,14 @@ transforms of its parents. Positive `width` and `height` do not scale these
 targets. Use `transform="scale(...)"` for sizing. Zero dimensions suppress
 an instance. Symbol and nested SVG viewports require separate clipping support.
 
+## Dashed strokes
+
+Use `stroke-dasharray="4 2"` for four local units of ink and two of space.
+Set `stroke-dashoffset="1"` to begin one unit into that pattern. Both properties
+inherit through groups. Odd lists repeat twice and all-zero lists give a solid
+stroke. Conversion measures the pattern before transforming each subpath.
+The root transform acts outside the viewBox mapping.
+
 ## How styles apply
 
 - Presentation attributes provide the starting declarations. Embedded

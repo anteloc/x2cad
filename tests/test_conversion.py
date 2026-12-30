@@ -190,7 +190,7 @@ def test_deselection_pen_gaps_and_initialization():
         '<image href="x.png"/>',
         '<rect width="2" height="2" fill="black" fill-opacity=".5"/>',
         '<line x2="5" stroke="rgba(255,0,0,.4)"/>',
-        '<line x2="5" stroke-dasharray="1 2"/>',
+        '<line x2="5" pathLength="10" stroke-dasharray="1 2"/>',
         '<line x2="5" filter="url(#f)"/>',
         '<path d="M0 0 C1 1 2 2 3 3" stroke="url(#ink)"/>',
         '<rect width="3" height="3" rx="1" fill="black" fill-rule="invalid"/>',
@@ -219,7 +219,7 @@ def test_malformed_svg_fails(body):
         svg_to_hpgl(svg_document(body))
 
 
-@pytest.mark.parametrize("data", [b"IN;SP1;LT99;", b"IN;PS4;", b"SD1,21;", b"\x1b%0BPA0,0;"])
+@pytest.mark.parametrize("data", [b"IN;PS4;", b"SD1,21;", b"\x1b%0BPA0,0;"])
 def test_unsupported_hpgl_fails(data):
     with pytest.raises(UnsupportedFeatureError):
         hpgl_to_svg(data)
@@ -277,3 +277,22 @@ def test_hpgl_requires_numeric_separators():
 def test_unknown_paints_do_not_fall_back_to_black(paint):
     with pytest.raises(UnsupportedFeatureError):
         svg_to_hpgl(svg_document(f'<line x2="5" stroke="{paint}"/>'))
+
+
+def test_dashes_follow_local_transforms_and_restart_on_subpaths():
+    from x2cad.hpgl import read_hpgl
+
+    body = '<g stroke-dasharray="2" stroke-dashoffset="1" transform="scale(2)"><path d="M0 1h9 M0 3h4"/></g>'
+    ink = read_hpgl(svg_to_hpgl(svg_document(body)))
+    assert [item.points for item in ink.items] == [
+        ((0, 8), (2, 8)),
+        ((6, 8), (10, 8)),
+        ((14, 8), (18, 8)),
+        ((0, 4), (2, 4)),
+        ((6, 4), (8, 4)),
+    ]
+    assert svg_to_hpgl(svg_document('<line x2="10" stroke-dasharray="0,0"/>')) == svg_to_hpgl(
+        svg_document('<line x2="10"/>')
+    )
+    with pytest.raises(ConversionError, match="dasharray"):
+        svg_to_hpgl(svg_document('<line x2="10" stroke-dasharray="2 -1"/>'))

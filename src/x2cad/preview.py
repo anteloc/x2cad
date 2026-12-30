@@ -21,7 +21,7 @@ from .labels import LABEL_COMMANDS, Labels
 from .linetypes import LINE_COMMANDS, LineTypes
 from .pens import PEN_COMMANDS, Pens
 from .polygons import POLYGON_COMMANDS, Polygons
-from .svg import prepare_svg
+from .svg import _numbers, prepare_svg
 
 MAX_PIXELS = 64_000_000
 
@@ -51,9 +51,9 @@ def _pixel_size(frame: Frame, dpi: float) -> tuple[int, int]:
     return size
 
 
-def _png(image, dpi):
+def _png(image, dpi, **options):
     stream = BytesIO()
-    image.save(stream, format="PNG", dpi=(dpi, dpi))
+    image.save(stream, format="PNG", dpi=(dpi, dpi), **options)
     return stream.getvalue()
 
 
@@ -111,6 +111,19 @@ def _svg_image(svg: str, frame: Frame | None, dpi: float):
 def _prepared_svg_image(prepared: ET.Element, source_frame: Frame, frame: Frame, dpi: float):
     Image, _, _ = _image_modules()
     _rounded_rectangles(prepared)
+    if "transform" in prepared.attrib and "viewBox" in prepared.attrib:
+        # CairoSVG otherwise applies root transforms inside the viewBox.
+        from svgelements import Viewbox
+
+        viewport = Viewbox.viewbox_transform(
+            0,
+            0,
+            float(prepared.get("width")),
+            float(prepared.get("height")),
+            *_numbers(prepared.attrib.pop("viewBox")),
+            prepared.attrib.pop("preserveAspectRatio", None),
+        )
+        prepared.set("transform", f"{prepared.get('transform')} {viewport}")
     _pixel_size(source_frame, dpi)
     size = _pixel_size(frame, dpi)
     cairosvg = _cairosvg()
@@ -349,9 +362,11 @@ def _hpgl_player(hpgl: bytes, frame: Frame | None = None):
         if command.name in {"CO", "DT"}:
             continue  # Comments do not draw, and the tokenizer applied DT.
         labels.observe(command.name, command.values)
-        if command.name in LINE_COMMANDS or command.name in {"SP", "PW"}:
+        if recorder.lines.ends_stroke(command.name):
             recorder.finish_stroke(interpreter.plotter.properties)  # A new pattern from here on.
-        recorder.lines.observe(command.name, command.values)
+        recorder.lines.observe(
+            command.name, command.values, tuple(interpreter.plotter.page_location)
+        )
         if command.name in LINE_COMMANDS:
             continue
         if command.name in LABEL_COMMANDS:
@@ -548,6 +563,75 @@ def render_svg(
     if grid_mm is not None:
         image = _grid(image, frame or source, dpi, grid_mm)
     return _png(image, dpi)
+
+
+def section_image(program, selected, page, isolated, dpi, grid):
+    """Render a selection using the same geometry as section listing and DXF layers."""
+    ids = {s.id for s in selected}
+    drawing = Drawing([item for key, item in program.drawn(page) if key in ids])
+    if not drawing.items:
+        raise ConversionError("The selected sections draw nothing")
+    whole = program.drawing(page)
+    frame = page or (drawing if isolated else whole).ink_frame()
+    image = _drawing_image(drawing, frame, dpi)
+    if not isolated:
+        Image, ImageChops, _ = _image_modules()
+        behind = _drawing_image(whole, frame, dpi)
+        faded = Image.blend(behind, Image.new("RGB", behind.size, "white"), 0.8)
+        image = ImageChops.darker(faded, image)
+    return _png(_grid(image, frame, dpi, grid), dpi)
+
+
+def draft_png(drawing, frame, dpi):
+    """Rasterize validated sheet geometry directly, bypassing PDF construction."""
+    Image, _, _ = _image_modules()
+    size = _pixel_size(frame, dpi)
+    try:
+        _cairosvg()  # Configures the native library search path on macOS.
+        import cairocffi as cairo
+    except PreviewError:
+        return _png(_drawing_image(drawing, frame, dpi), dpi, compress_level=1)
+    surface = cairo.ImageSurface(cairo.FORMAT_RGB24, *size)
+    context = cairo.Context(surface)
+    context.set_source_rgb(1, 1, 1)
+    context.paint()
+    context.set_miter_limit(MITER_LIMIT)
+    context.scale(dpi / 25.4, -dpi / 25.4)
+    context.translate(-frame.x, -frame.y - frame.height)
+
+    def path(points):
+        context.move_to(*points[0])
+        for point in points[1:]:
+            context.line_to(*point)
+        if points[0] == points[-1]:
+            context.close_path()
+
+    for item in drawing.items:
+        context.set_source_rgb(*(v / 255 for v in item.pen.rgb))
+        if isinstance(item, Fill):
+            context.set_fill_rule(
+                cairo.FILL_RULE_EVEN_ODD if item.rule == "evenodd" else cairo.FILL_RULE_WINDING
+            )
+            for ring in item.contours:
+                path(ring)
+            context.fill()
+        elif len(item.points) == 1:
+            context.arc(*item.points[0], item.pen.width / 2, 0, math.tau)
+            context.fill()
+        else:
+            context.set_line_width(item.pen.width)
+            path(item.points)
+            context.stroke()
+    surface.flush()
+    mode = "BGRX" if sys.byteorder == "little" else "XRGB"
+    image = Image.frombytes("RGB", size, bytes(surface.get_data()), "raw", mode)
+    return _png(image, dpi, compress_level=1)
+
+
+def sheet_previews(data, page, dpi, spacing):
+    """Rasterize once. The grid only needs a copy of the plotted page."""
+    image, _ = _hpgl_image(data, page, dpi)
+    return _png(image, dpi), _png(_grid(image, page, dpi, spacing), dpi)
 
 
 def render_hpgl(
