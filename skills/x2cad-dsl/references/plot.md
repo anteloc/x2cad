@@ -1,3 +1,5 @@
+# Plot methods
+
 ## Coordinates
 
 - Millimeters. The origin is at the **bottom left** and **Y points up**, as in HPGL, unlike SVG or screen coordinates.

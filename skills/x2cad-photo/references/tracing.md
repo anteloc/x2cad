@@ -1,10 +1,8 @@
 # Trace parts of a photo
 
-SAM 2.1 finds the estimated outline of whatever you put a box around, but it does not understand words. You are its eyes: find "the main door" in the photo, split it into parts, and give a box for each. The drawing goes on an ordinary `Plot` from the `x2cad-dsl` skill, whose loop and warnings apply here too.
+SAM 2.1 finds the estimated outline of whatever you put a box around, but it does not understand words. You are its eyes: find "the main door" in the photo, split it into parts, and give a box for each. The drawing goes on an ordinary `Plot`, with the loop and warnings of `x2cad-dsl`.
 
 **Two kinds of drawing:** a trace keeps the perspective and irregularities of the photo, as the next sections show. If the user wants a schematic, dimensions or any other technical drawing, follow Schematics from photos in `x2cad-photo`.
-
-This needs the `preview`, `dxf` and `photo` extras: see Set up in `x2cad-dsl`. The first trace downloads the model once (184 MB, Apache 2.0 license). The photo never leaves the computer.
 
 ## The loop
 
@@ -46,7 +44,7 @@ plot.line(view(house.at(893, 4207)), view(house.at(1662, 4202)))
 | Call | Does |
 | --- | --- |
 | `photo = p.Photo(path, mm_per_px=1)` | Opens the photo. `mm_per_px` gives it a real size (see `references/scale.md`). |
-| `photo.trace(id, (left, top, right, bottom), include=(), exclude=(), title=None, refine=False, candidates=False)` | Traces what the box encloses. `include` and `exclude` are lists of points `(x, y)` that are part of it, or not. All are pixels of the whole photo, from its top left, as on the grid. Returns the outline as a [Shapely](https://shapely.readthedocs.io) geometry in model millimeters, with Y up. |
+| `photo.trace(id, (left, top, right, bottom), include=(), exclude=(), title=None, refine=False, candidates=False)` | Traces what the box encloses. `refine` and `candidates` are for [fixes](#fix-an-outline). `include` and `exclude` are lists of points `(x, y)` that are part of it, or not. All are pixels of the whole photo, from its top left, as on the grid. Returns the outline as a [Shapely](https://shapely.readthedocs.io) geometry in model millimeters, with Y up. |
 | `view = photo.fit(plot, scale=None, margin=15)` | A `x2cad-drafting` `View` with the traced parts in the middle of the page, as large as fits or at a scale such as `1 / 20`. Call it after the traces. |
 | `photo.draw(view)` | Draws every outline with the current pen. Each part is a section with its `id`. Call it once. |
 | `photo.at(x, y)` | The model point of a pixel. `view(photo.at(x, y))` is its place on the page, for lines that you draw by hand. |
@@ -66,6 +64,7 @@ For a measured drawing (see `references/measurement.md`):
 - **Only what was asked.** "Just the main door" is the door, without the wall, the step or the lamp beside it. If the photo has two doors that could be the main one, ask the user.
 - **Split it into what a person would name:** for a door its leaf, panels, glass, handle and letter box, and for a window its frame, panes and shutters. One outline alone is seldom a schematic. 5 to 15 parts are usual.
 - **One box per part, tight around it**, a few pixels outside its edge. SAM looks at 1.5 times the box, so a part gets a finer outline from its own box than from that of the whole.
+- **On a scan of a line drawing**, such as an old plan, trace only small closed shapes, such as windows and doors. SAM's mask has just 256 cells across, so long hulls, masts and rails come out coarse or with gaps: draw those with `line`, through pixels that you read off the ink on an enlarged grid.
 - **Draw thin lines by hand.** SAM finds areas, not lines. For grooves, glazing bars, joints and cables, read the ends off an enlarged grid, then use `plot.line` or `plot.spline` with `at`.
 - **What hides a part cuts its outline.** A roof behind a tree ends at the leaves. Draw the hidden edge by hand only if the user wants the whole part, and tell them that it is a guess.
 
@@ -77,6 +76,8 @@ For a measured drawing (see `references/measurement.md`):
 | It leaves out something of the part, such as the glass or the wall behind a handle | Add an `include` point on what is missing |
 | It follows a molding or a shadow instead of the edge | Move that side of the box to the right edge. Then add an `exclude` point between both. |
 | `WARNING: SAM is unsure of the outline` | Zoom in on it with `--photo-crop`. If it is wrong and points do not help, draw the part by hand. |
+| Points help, but spoil the rest of the outline | Add `refine=True`: the points then correct the outline of the box, instead of starting again |
+| It takes the whole thing instead of the part, or the reverse | Add `candidates=True`: SAM makes three outlines, and the one with the best score is kept |
 | `SAM found nothing in the box` | The box is in the wrong place. Check it on the grid. |
 | Two parts share an edge, and it shows as a double line | Trace only one of them, and draw the rest of the other by hand |
 

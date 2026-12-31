@@ -1,4 +1,4 @@
-## Fix one part at a time
+# Sections of a drawing
 
 Each `plot.comment(...)` starts a section, which runs to the next comment. Every section has an id:
 

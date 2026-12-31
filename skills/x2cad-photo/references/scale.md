@@ -1,10 +1,10 @@
-## Real size
+# Real size
 
 A photo has no size. If the user knows one length, or you can estimate it, such as a door leaf of about 2000 mm, divide it by its pixels, and draw at a standard scale:
 
 ```python
-house = p.Photo(photo_path, mm_per_px=2000 / (4340 - 2355))
-...
+house = p.Photo(photo_path, mm_per_px=2000 / (4340 - 2355))  # p is x2cad.photo
+# ... the traces and the Plot
 view = house.fit(plot, scale=1 / 10)
 ```
 

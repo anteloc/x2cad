@@ -1,4 +1,4 @@
-## Measured drawing
+# Measured drawing
 
 For one view with real sizes, from one photo and a few known sizes, such as those of a data sheet. `calibrate` finds where the camera was from a few points whose real position you know. Then every outline comes in real millimeters, without perspective, with smooth lines and sharp corners.
 
@@ -91,7 +91,7 @@ camera 5.2 m away; marks miss by 4 pixels at most
   front-door           x   1015 to  2190   y   312 to  1008   1175 x 696 mm
 ```
 
-### Marks and parts
+## Marks and parts
 
 - **The ends** are the outermost pixels of the body, at any height. Leave out tow hooks, plates, exhausts and aerials.
 - **The roof mark** is the highest pixel of the roof, not of an aerial, a rack or roof rails, unless the published height includes them.

@@ -1,3 +1,5 @@
+# Parts, scales and recipes
+
 ## Choose the scale
 
 Like other plans, a build is drawn to scale, not at its real size. Proportions stay right, dimensions give the size of the build, and `view.title` writes the scale.

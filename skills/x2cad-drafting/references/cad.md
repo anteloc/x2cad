@@ -1,15 +1,18 @@
-## Views from 3D models (cad extra)
+# Views from 3D models
 
 Model the part as a solid with [build123d](https://build123d.readthedocs.io), then draw any view of it on a drafting `View`. The OpenCascade kernel removes hidden lines. This needs the `cad` extra: see Set up in `x2cad-dsl`.
 
 ```python
 from build123d import Align, Box, Cylinder, Plane, Polygon, Pos, Rot, extrude
-from x2cad import cad
+from x2cad import Plot, cad
+from x2cad import drafting as d
 
+plot = Plot(420, 297)
+d.pens(plot)
 MIN = (Align.CENTER, Align.CENTER, Align.MIN)  # Centered in X and Y, standing on Z = 0.
 part = Box(120, 80, 12, align=MIN)  # Sizes along X, Y, Z.
 part += Pos(0, 29, 60) * Rot(90, 0, 0) * Cylinder(25, 22)  # A boss along Y.
-part += extrude(Plane.YZ.offset(30) * Polygon((28, 12), (28, 62), (-20, 12), align=None), amount=8)
+part += extrude(Plane.YZ.offset(10) * Polygon((28, 12), (28, 62), (-20, 12), align=None), amount=8)  # A rib
 part -= Pos(0, 29, 60) * Rot(90, 0, 0) * Cylinder(15, 40)  # Subtract to make holes.
 
 front, side = d.View(plot, (95, 170), 1), d.View(plot, (240, 170), 1)  # First-angle layout

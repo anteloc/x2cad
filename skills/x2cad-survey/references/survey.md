@@ -1,8 +1,6 @@
 # Measure a thing from several photos
 
-Two photos from different places tell where a point is in space, as two eyes do. You are the eyes: you find the same points and lines in several photos and give their pixels. The survey module does all the geometry, keeps every line in real millimeters, and draws any view of them on a `x2cad-drafting` sheet. The loop and the warnings are those of the `x2cad-dsl` skill.
-
-This needs the `preview`, `dxf` and `photo` extras: see Set up in `x2cad-dsl`. `trace` uses SAM, which `x2cad-photo` explains. The photos never leave the computer.
+Two photos from different places tell where a point is in space, as two eyes do. You are the eyes: you find the same points and lines in several photos and give their pixels. The survey module does all the geometry, keeps every line in real millimeters, and draws any view of them on a `x2cad-drafting` sheet. `trace` uses SAM, which `x2cad-photo` explains.
 
 **Never work out positions in your head.** Write pixels in the script, run it, and read the numbers that it prints. A run takes seconds. Start with the points, then add a few lines at a time.
 
@@ -24,7 +22,64 @@ They are part of the method in Schematics from photos in `x2cad-photo`: describe
 4. **Draw the views**, from what lies on top to what lies behind: see [Views](#views).
 5. **Look at the drawing next to the photos** and fix visible problems: see [Finish](#finish).
 
-Use the complete script from `uv run x2cad init frame --template survey`. Replace its synthetic inputs with measured pixels.
+The template `survey` runs as it is, but shows only points and views. This one shows every kind of line. Its pixels are only examples, and some parts are left out:
+
+```python
+from pathlib import Path
+
+from x2cad import Plot
+from x2cad import drafting as d
+from x2cad import survey as s
+
+HERE = Path(__file__).parent
+
+# Roughly where the photographer stood: 0 before this side, 90 before its right end, -90 its left.
+van = s.Survey(HERE, {"side": ("side.jpg", 0), "front": ("front.jpg", 45), "rear": ("rear.jpg", -50)})
+van.solve(
+    {   # The same point in two photos or more
+        "rear-hub": {"side": van.center("side", (600, 1010, 940, 1350)), "rear": van.center("rear", (2210, 900, 2480, 1390))},
+        "front-hub": {"side": van.center("side", (2650, 1020, 2990, 1360)), "front": van.center("front", (1020, 960, 1290, 1450))},
+        "front-ground": {"side": (2822, 1450), "front": (1160, 1561)},
+        "lamp-top": {"side": (3105, 790), "front": (1702, 801)},
+        "hood-corner": {"side": (3060, 742), "front": (1815, 744)},
+        "badge": {"side": (3290, 800), "front": (2290, 830)},
+        # ... and more
+    },
+    far={"lamp-top": {"front": (2871, 790)}, "hood-corner": {"front": (2760, 735)}},
+    middle=["badge"],
+    ground=["front-ground"],
+    origin="rear-hub",
+    scale=("rear-hub", "front-hub", 3000),
+)
+
+# Lines in two photos or more
+van.line("arch-front", side=[(2600, 1290), (2640, 1050), (2820, 960), (3000, 1055), (3035, 1290)],
+         front=[(960, 1330), (985, 1020), (1130, 905), (1290, 1010), (1360, 1300)])
+van.line("hood-edge", mirror=True, front=["hood-corner", (2050, 770), (2290, 778), (2530, 765), "far hood-corner"],
+         side=["hood-corner", (3150, 760), (3210, 775)])
+van.trace("lamp", front=(1650, 790, 1890, 990), side=(3010, 780, 3170, 930))
+
+# In one photo, on a surface that is known
+van.trace("handle", side=(1500, 820, 1620, 860), on=["arch-front", "arch-rear", "door"])
+van.line("sill", side=[(960, 1330), (2600, 1345)], y=850)
+
+# The outline in the middle, and the closed shape of the body
+van.outline("top", side=[(420, 700), (900, 350), (1900, 330), (2500, 560), (3060, 742), (3300, 830)],
+            over=["roof-edge", "windscreen-base", "hood-edge"])
+van.join("body", "top", "bumper-front", "arch-front", "sill", "arch-rear", "bumper-rear")
+
+plot = Plot(594, 420)
+d.pens(plot, 0.5)
+sheet = d.sheet(plot)
+side = van.view(plot, "side", (120, 200), 1 / 10)  # Where x = 0, z = 0 is, and the scale.
+side.draw("mirror", weight="outline")
+side.draw("handle", "lamp", "windows", "door", "hood-edge", "arch-front", "arch-rear")
+side.draw("body", weight="outline")
+side.draw("front-rim", "rear-rim", "front-tire", "rear-tire")
+
+plot.comment("Dimensions", id="dimensions")
+side.linear((0, 0), (van.points["front-hub"][0], 0), -12, text="({})")
+```
 
 ## Points
 

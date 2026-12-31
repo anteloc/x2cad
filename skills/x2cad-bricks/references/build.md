@@ -1,6 +1,6 @@
 # LEGO schematics with the bricks module
 
-Place real LDraw parts once, then draw every view from that one design: plans, elevations and sections always agree. Write a drawing script as in the `x2cad-dsl` skill, on a sheet from the `x2cad-drafting` skill. All its dimensions, leaders and center lines work on these views.
+All dimensions, leaders and center lines of `x2cad-drafting` work on these views. This sample places each view by hand, to line them up on an ISO sheet:
 
 ```python
 from x2cad import Plot, bricks as b
@@ -30,20 +30,9 @@ b.parts_list(plot, (260, 280), build)
 b.check(plot, build)
 ```
 
-```sh
-uv run x2cad draw out/name/name.py
-uv run x2cad parts technic beam 5      # Find parts: number, name, size, reach
-```
-
 Two complete drawings to follow are in the `examples/` folder of this skill: `brick-townhouse.py` (facade, side, floor plan, courses, a `wall()` helper with staggered joints, a tree sub-model placed twice) and `piston-engine.py` (section along a crankshaft, gears with pitch circles, balloons).
 
-**A nice drawing first.** The goal is a clear, good-looking schematic, soon, and not a perfect build. Whoever builds it, in 3D or with bricks in hand, solves geometry and stability later. So unless the user asks for a build that must hold together:
-
-- Fix only what is obvious and easy, in one round: a part that visibly floats or overlaps, or a door above the floor. Name the rest to the user in a line or two.
-- Do not redesign to remove a collision, a weak joint or a gear that does not quite mesh.
-- Do not write LDraw files (`.ldr`, `.mpd`) unless the user asks.
-
-It needs the `preview` and `bricks` extras: see Set up in `x2cad-dsl`. It also needs the LDraw parts library, found in `LDRAWDIR`, `~/ldraw` and other usual folders, including BrickLink Studio's. If there is none, the error says what to download.
+Whoever builds it, in 3D or with bricks in hand, solves geometry and stability later. So unless the user asks for a build that must hold together, do not redesign to remove a collision, a weak joint or a gear that does not quite mesh.
 
 ## Units and coordinates
 
@@ -82,6 +71,7 @@ front.linear((160, 0), (160, -48), 10, axis="y", text="{bricks} BRICKS = {} LDU"
 | `b.model(file, at=(0, 0, 0), name=None, turn=0, up="up")` | Places a whole `.ldr` or `.mpd`, or the sub-model `name` in it. Returns its parts as a list. Use `Path(__file__).parent / "bench.ldr"` for files next to the script. |
 | `b.View(plot, origin, scale, look="front", size=2.5)` | A view with the LDraw origin at the sheet point `origin`. `look`: `front`, `back`, `left`, `right`, `top`, `bottom`, `iso`, `iso-left`, or `(degrees above, degrees around)`. |
 | `b.fit(plot, Frame(x, y, width, height), parts, look, scale=None)` | A view centered in an area of the sheet, at the largest usual scale that fits: 5:1, 2:1, 1:1, 1:2, 1:3, 1:4, 1:5, 1:10, 1:20, 1:50, 1:100 |
+| `b.layout(plot, Frame(x, y, width, height), parts, looks=("front", "top"), gap=10, scale=None)` | A row of such views at one scale, as a list in the order of `looks` |
 | `view.draw(parts, among=None, fill=False, studs=None)` | Draws parts without hidden lines, thick around and thin inside. `among`: everything that can hide them. `fill`: in their colors. Studs are left out when too small to read, unless set. |
 | `view.section(parts, at, solid=None, uncut=(), spacing=1, studs=None)` | Cuts at an LDraw coordinate: y from the top (a floor plan), z from the front, x from a side. Hatches the cut and draws what lies beyond. `solid` hatches hollow bricks whole, as at small scales. Keep axles, pins, rods and pistons whole with `uncut`. |
 | `view.stud_grid(parts, units="ldu")` | A pale grid with LDraw coordinates: a line per stud, and per brick or plate of height. `units="bricks"` or `"plates"` numbers it in studs across and in those up. Call it before drawing the parts. Its labels are on the left and below, so put dimensions above it or on its right. |
