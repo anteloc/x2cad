@@ -1,6 +1,6 @@
 # Validate a skill and repair its layout
 
-Run the project check after creating, renaming or splitting a skill.
+Run `iskillz check` after creating, renaming or splitting a skill.
 It calls the Agent Skills validator and checks how files fit together.
 Use the diagnostic to choose the repair, then repeat the same check.
 
@@ -20,24 +20,24 @@ Follow it with the Markdown instructions.
 | `allowed-tools` | Optional, experimental, space-separated tool names. Support varies by client. |
 
 The specification shows `skills-ref validate ./my-skill`. The reference
-package in this project's virtual environment exposes the command as
-`agentskills`. To isolate format errors, run it from the repository root
-with the target skill path.
+package installed with iskillz exposes the command as `agentskills`. To
+isolate format errors, run it with the target skill path. Prefix it with
+`uv run` in a project that uses uv.
 
 ```sh
-.venv/bin/agentskills validate skills/agent-skills
+agentskills validate path/to/skill
 ```
 
 For example, if the directory is `pdf-processing` and the YAML says
 `PDF--Processing`, change the field to `pdf-processing`. When renaming
 the skill itself, update the directory, field and discovery links together.
 
-## Repair project check failures
+## Repair check failures
 
 - **Nested skill** — Keep one `SKILL.md`. Move a subordinate procedure
   into a topic file, or separate an independent workflow into a sibling
   skill. Update links to the old path.
-- **Root too long** — Aim below 500 lines and 5,000 tokens. The project
+- **Root too long** — Aim below 500 lines and 5,000 tokens. The check
   estimates body tokens as characters divided by four. Extract occasional
   branches first. Leave a sentence explaining when to use each.
 - **Unreachable file** — Link every file under `references/` directly

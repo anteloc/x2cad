@@ -22,14 +22,15 @@ skill helps. Include a “Use when” clause covering indirect requests. Keep
 the field within 1,024 characters. Instructions buried in the body become
 visible only after activation.
 
-For example, test this project's `agent-skills` with these requests.
+For example, test `iskillz` itself with these requests.
 
 | Should load? | Request |
 | --- | --- |
 | Yes | “Turn our release checklist into a reusable skill with a verification step.” |
+| Yes | “Make our agents good at this SDK. The docs are at this URL.” |
 | Yes | “Our review skill opens on every Markdown edit. Can you narrow it and test the fix?” |
 | No | “Run the release checklist on this week's build and report the failures.” |
-| No | “Use iskillz to generate an SDK skill from this docs URL and install it here.” |
+| No | “Fix the broken links in our SDK docs and update the quickstart.” |
 
 For a fuller test, collect 8–10 prompts of each kind. Vary wording, detail
 and complexity. Include close misses that share vocabulary with the task.

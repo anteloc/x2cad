@@ -1,15 +1,9 @@
 {
   "skills": {
-    "agent-skills": {
-      "commit": "3441e9e96e29ada34662c18f83ad3cfce3ba301d",
-      "computedHash": "ec885875c8f9fb5ace3df298a590a0ca62d6f2a5eec2d9d7224e121d56a8ee33",
-      "skillPath": "skills/agent-skills/SKILL.md",
-      "source": "anteloc/iskillz",
-      "sourceType": "github"
-    },
     "iskillz": {
-      "commit": "3441e9e96e29ada34662c18f83ad3cfce3ba301d",
-      "computedHash": "654907044f4476adf1c32c7622c3f1eb84c0fb1c87c0d0147de98f4f2525205b",
+      "commit": "8963cd8bc8f5950aa43f86649ba33c5aeb920605",
+      "computedHash": "2b9f6a330721f2036fce688d28e54f4fe34c5b6b9e8d34608e44f9a45613d58a",
+      "ref": "v0.5.0",
       "skillPath": "skills/iskillz/SKILL.md",
       "source": "anteloc/iskillz",
       "sourceType": "github"

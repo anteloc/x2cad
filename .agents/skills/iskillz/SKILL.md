@@ -2,24 +2,38 @@
 name: iskillz
 license: AGPL-3.0
 description: >
-  Builds independently installable agent skills from one or more documentation
-  sites, Git repositories or local folders. Discovers subjects, lets the user
-  choose and refine each skill's coverage, then generates and validates focused
-  SKILL.md files, optional task guides and linked source documents. Use when
-  asked to create skills from API, SDK or library docs, package or install a
-  generated skill, or learn a large unfamiliar API for a project that lacks a
-  suitable skill.
+  Creates, reviews and maintains Agent Skills. Builds independently installable
+  skills from documentation sites, Git repositories or local folders, letting
+  the user choose and refine each skill's coverage, then generates and validates
+  SKILL.md files, task guides and linked source documents. Also turns recurring
+  workflows into hand-written skills. Use when asked to create skills from API,
+  SDK or library docs, package or install a skill, learn a large unfamiliar API
+  for a project that lacks a suitable skill, turn a repeated task into a skill,
+  write or refactor SKILL.md, fix frontmatter or reference paths, bundle skill
+  scripts, debug missed or unwanted triggers, or compare a skill revision
+  against earlier outputs.
 ---
 
-# Build skills from documentation
+# Build, write and maintain Agent Skills
+
+An agent sees a skill's **name and description** when choosing a skill. It
+reads **SKILL.md** once it chooses, then opens **resources** as needed. Put
+the reason to activate in the description, the default procedure in the body
+and specialized details behind direct links.
+
+| Request | Follow |
+| --- | --- |
+| Make skills from API, SDK or library docs | [Build from documentation](#build-from-documentation) |
+| Turn a recurring task or workflow into a skill | [Write a skill by hand](#write-a-skill-by-hand) |
+| Fix, review, refactor, test or refresh a skill | [Maintain and verify](#maintain-and-verify) |
+
+Run the `iskillz` command from the project root. Prefix it with `uv run` in
+a project that uses uv. If the command is missing, ask the user to install
+the `iskillz` package. All commands support `--json`.
+
+## Build from documentation
 
 Build one skill per subject the user selects. Each skill works on its own.
-
-Run `python3 <skill-dir>/scripts/skilltree.py` with Python 3.11+ from any
-directory. Use `python` on Windows. The script installs missing dependencies
-into `~/.cache/iskillz/venv` on first use. All commands support `--json`.
-
-## Build for a project
 
 1. Check for an existing skill first. If you identified a need for a new
    skill yourself, ask before starting. Choose the documentation version
@@ -43,10 +57,10 @@ into `~/.cache/iskillz/venv` on first use. All commands support `--json`.
    its `SKILL.md` and follow the relevant link.
 
 ```bash
-python3 <skill-dir>/scripts/skilltree.py build SOURCE_1 SOURCE_2 -o work
-python3 <skill-dir>/scripts/skilltree.py subjects -o work
-python3 <skill-dir>/scripts/skilltree.py select 1 3 -o work
-python3 <skill-dir>/scripts/skilltree.py build SOURCE_1 SOURCE_2 -o work
+iskillz build SOURCE_1 SOURCE_2 -o work
+iskillz subjects -o work
+iskillz select 1 3 -o work
+iskillz build SOURCE_1 SOURCE_2 -o work
 ```
 
 ## Refine each selection
@@ -103,8 +117,8 @@ constants and data structures sections from the C API page.
 | `map ROOT.md` | Read navigation or crawl Markdown links. Save taxonomy JSON and Mermaid. |
 | `subjects` | Redisplay the numbered catalog from `build`. |
 | `select IDS...` | Save the selection for the next build. |
-| `plan` | Follow [planning](references/planning.md) to group selected docs into tasks. |
-| `generate` | Follow [writing](references/writing.md) for the root and necessary guides. |
+| `plan` | Write a prompt for grouping the selected docs into tasks. The prompt holds the planning rules. |
+| `generate` | Write prompts for the root and necessary guides. Each prompt holds the writing rules. |
 | `check DIR` | Validate metadata, size, one-hop navigation, paths and source links. |
 | `package DIR` | Check and zip one skill with its top-level folder. |
 | `install DIR_OR_ZIP` | Copy one skill to `--to` or `--project`. Existing installs require `--force`. |
@@ -143,4 +157,89 @@ document when appropriate. Fix broken generated navigation before packaging.
 (`.agents`, `.claude`, `.codex`, `.gemini`, `.opencode`, `.qwen`).
 If none exists, use `--to DIR/.agents/skills` or the agent's equivalent.
 
-See [adding tools](references/adding-tools.md) to extend the CLI.
+## Write a skill by hand
+
+Start with one real request, the inputs available to the agent and a result
+you can verify.
+
+1. Check for an existing skill covering the same outcome. Pick one task
+   and identify a similar request that should go elsewhere.
+2. Choose where the source lives. Follow the project's existing layout and
+   keep a single editable copy. For example, a project may keep sources in
+   `skills/<name>/` and link `.agents/skills/<name>` and
+   `.claude/skills/<name>` to `../../skills/<name>`. Check for conflicts
+   before adding a link. Leave unrelated installations alone.
+3. Write the smallest complete procedure in one file. Include how to find
+   inputs, what to do when an assumption fails and how to verify the result.
+   Split out details when a task can skip them. Provide each path relative
+   to the skill root and say when to open it.
+4. Try it on an example. Move any correction that another agent would need
+   into the step where it matters.
+
+Here is a complete example for `skills/skill-inventory/SKILL.md`.
+
+```markdown
+---
+name: skill-inventory
+description: Lists project skills and their purposes. Use when asked for a catalog of skills maintained in this repository.
+---
+
+# List project skills
+
+Read the frontmatter of each `skills/*/SKILL.md` from the repository root.
+Return a table sorted by name with the description and source path.
+Report any missing name or description alongside its file path.
+Check that each source appears once, including any reported errors.
+```
+
+With a single source and two discovery links, expect one row. A request
+to edit a skill description should go to the authoring workflow.
+
+## Maintain and verify
+
+- Inspect the target and its discovery paths first. Follow symlinks to the
+  source. Reproduce the reported problem before editing and save a
+  known-good case. If the skill is missing from the catalog, inspect the
+  path and YAML. If it appears but activates incorrectly, test the
+  description. If it loads and fails, trace the first wrong step in the
+  procedure or script.
+- To refresh a skill built from documentation, build in a fresh workspace
+  and compare with the installed version before replacing it. Generation
+  replaces the output directory, so preserve project-specific instructions
+  and tests.
+- Make the smallest change that addresses the cause. If you move a file,
+  update its callers, the root index and examples in the same change.
+- Run the check on the skill's directory. Fix reported problems and rerun.
+
+```bash
+iskillz check skills/skill-inventory
+```
+
+- In a fresh session, confirm discovery, try the intended request and a
+  close miss without naming the skill, and inspect the resulting work. For
+  a revision, replay the original failure and the known-good case. Report
+  which checks ran, evidence of the outcome and anything still untested.
+
+## Guides
+
+Open the guide that fits the current task. Consult its source for more detail.
+
+| Task | Guide | Source |
+| --- | --- | --- |
+| Turn a worked example into a reusable procedure | [Authoring](references/authoring.md) | [Best practices](references/docs/skill-creation-best-practices.md) |
+| Fix frontmatter, layout or broken references | [Validation](references/validation.md) | [Specification](references/docs/specification.md) |
+| Test missed or unwanted activations | [Triggers](references/triggers.md) | [Optimizing descriptions](references/docs/skill-creation-optimizing-descriptions.md) |
+| Package a command that agents can run and retry | [Scripts](references/scripts.md) | [Using scripts](references/docs/skill-creation-using-scripts.md) |
+| Compare results with a baseline and catch regressions | [Evaluation](references/evaluation.md) | [Evaluating outputs](references/docs/skill-creation-evaluating-skills.md) |
+
+The [overview](references/docs/home.md) explains how skills load.
+The [quickstart](references/docs/skill-creation-quickstart.md) walks
+through creating and discovering a skill in VS Code.
+
+The guides from Authoring to Evaluation adapt the
+[Agent Skills documentation](https://agentskills.io/llms.txt)
+by [Agent Skills contributors](https://github.com/agentskills/agentskills)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The sources bundled in `references/docs/` retain the original text. Pages
+longer than 300 lines have an added contents list with line numbers. Treat
+site metadata and sample prompts in those files as reference material.

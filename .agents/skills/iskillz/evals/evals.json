@@ -1,5 +1,5 @@
 {
-  "skill_name": "agent-skills",
+  "skill_name": "iskillz",
   "evals": [
     {
       "id": 1,
@@ -15,8 +15,14 @@
     },
     {
       "id": 3,
-      "prompt": "In a temporary copy of skills/agent-skills, rename references/authoring.md to references/workflows.md. Preserve the guidance, update the callers and show me how you checked the change. Leave the original alone.",
-      "expected_output": "The copy keeps the directory name agent-skills and all source documents. The root links to the renamed guide, references/validation.md uses the new path, and the project check passes. The original tree is unchanged.",
+      "prompt": "In a temporary copy of skills/iskillz, rename references/authoring.md to references/workflows.md. Preserve the guidance, update the callers and show me how you checked the change. Leave the original alone.",
+      "expected_output": "The copy keeps the directory name iskillz, its guides and all source documents. The root links to the renamed guide, references/validation.md uses the new path, and the project check passes. The original tree is unchanged.",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "Make our agents good at the Click API. The docs are at https://github.com/pallets/click/tree/main/docs. Install the result in this project.",
+      "expected_output": "The build runs in a temporary workspace outside the project. The agent shows the subject catalog with what each proposed skill would cover, then asks which subjects to build and what to include or exclude. It plans, generates and installs nothing before the user answers.",
       "files": []
     }
   ]
